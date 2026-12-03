@@ -324,6 +324,8 @@ nav a.more{display:none}
 .pgroup{padding:12px 0;border-top:1px solid #f0f1f7}
 .tabs .ts{display:none}
 .rnames{display:grid;gap:8px}
+.ptag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:#e8f3f1;color:#1f6b60;margin:2px 4px 0 0;white-space:nowrap}
+.permset .opt span{line-height:1.3}
 .alsobox{margin:14px 0 4px;padding:14px 14px 6px;border:1.5px dashed var(--flame-line);border-radius:14px;background:#fffafa}.rn{display:grid;grid-template-columns:96px 1fr 1fr;gap:8px;align-items:center}
 @media(max-width:560px){.rn{grid-template-columns:1fr 1fr}.rn .idc{grid-column:1/-1}}
 .pc{display:inline-block;min-width:48px;padding:2px 6px;border-radius:6px;background:linear-gradient(90deg,var(--flame-soft) var(--p),transparent var(--p));font-weight:600}
@@ -515,7 +517,7 @@ function call(action,payload){
   function done(){ busy(false); if(b) b.classList.remove('is-busy'); }
   return new Promise(function(res,rej){
     google.script.run.withSuccessHandler(function(r){ done();
-        if(r&&r.ok){ if(/^(save|update|delete|submit|reset|load|add)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
+        if(r&&r.ok){ if(/^(save|update|delete|submit|reset|load|add|restore)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
       .withFailureHandler(function(e){ done(); rej(e); }).api(action,payload||{},AUTH);
   });
 }
@@ -737,8 +739,18 @@ function roleOne(c){ return ROLE_ONE[c]||c; }
 function roleList(s){ return String(s||'').split(',').map(function(x){ return x.trim(); }).filter(String); }
 function rolesText(s){ return (Array.isArray(s)?s:roleList(s)).map(roleOne).join(' + '); }
 function forRoles(all,roles){ return all.filter(function(q){ var a=String(q.ShowForRoles||'All'); return a==='All'||roleList(a).some(function(k){ return roles.indexOf(k)>=0; }); }); }
+/* v1.7: permissions on top of the role */
+var PERM_INFO=[['People','Manage people','Add and edit people, send access codes'],['Tasks','Manage tasks','Create, assign, edit and delete tasks for anyone'],
+  ['Questionnaires','Manage questionnaires','Open or close questionnaires, edit questions'],['Audit','Audit tools','Insights, results, all tasks, sessions, export, findings']];
+function myPerms(){ return ME&&ME.can&&ME.can.perms||[]; }
+function hasPerm(p){ return myPerms().indexOf(p)>=0; }
+function isAdminMe(){ return !!(ME&&ME.can&&ME.can.isAdmin); }
+function permList(v){ return String(v||'').split(',').map(function(x){ return x.trim(); }).filter(String); }
+function permChips(p){ var l=permList(p.Permissions); if(!l.length) return '';
+  return '<span class="rolechips" style="margin-top:4px">'+PERM_INFO.filter(function(x){ return l.indexOf(x[0])>=0; }).map(function(x){ return '<span class="ptag">'+esc(x[1])+(x[0]==='People'&&l.indexOf('PeopleTeam')>=0?' + audit team':'')+'</span>'; }).join('')+'</span>'; }
+function guideLinks(){ return (ME&&ME.guides)||[]; }
 function meCard(){
-  $('me').innerHTML='<span class="avatar">'+esc(initials(ME.user.Name))+'</span><div><b>'+esc(ME.user.Name)+'</b><small>'+esc(roleOne(ME.user.Role))+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</small><br><button class="so" onclick="logout()">'+(isViewer()?'Close results':'Sign out')+'</button></div>';
+  $('me').innerHTML='<span class="avatar">'+esc(initials(ME.user.Name))+'</span><div><b>'+esc(ME.user.Name)+'</b><small>'+esc(roleOne(ME.user.Role))+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</small><br>'+guideLinks().map(function(g){ return '<a class="so" style="display:block;text-decoration:none;color:#ffd27a" href="'+esc(g.url)+'" target="_blank" rel="noopener">📘 '+esc(g.title)+'</a>'; }).join('')+'<button class="so" onclick="logout()">'+(isViewer()?'Close results':'Sign out')+'</button></div>';
 }
 function logout(){ VMODE=false; viewerMode(false); HIST.stack=[]; var k=memKey(); store('auditAuth',null); try{ if(k) localStorage.removeItem(k); }catch(e){} AUTH=null; ME=null; MEM={}; MEMT={}; closeModal(); closeSheet(); $('lCode').value=''; loginView(); }
 /* ---------- navigation ---------- */
@@ -753,7 +765,7 @@ var ICONS={
   admin:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'
 };
 var LABELS={home:['Home','Home'],tasks:['My tasks','Tasks'],forms:['Questionnaires','Forms'],content:['Content','Content'],sessions:['Sessions','Sessions'],alltasks:['All tasks','All tasks'],insights:['Insights','Insights'],admin:['Admin','Admin']};
-var HINTS={content:'Content items per subgroup',sessions:'Meetings since the inauguration',alltasks:'Every task and who owns it',insights:'Figures, answers and progress',admin:'People, tasks, questionnaires, settings'};
+var HINTS={content:'Content items per subgroup',sessions:'Meetings since the inauguration',alltasks:'Every task and who owns it',insights:'Figures, answers and progress',admin:'People, tasks and questionnaires you manage'};
 function navBadge(k){ return k==='tasks'&&COUNTS.overdue?COUNTS.overdue:k==='forms'&&COUNTS.forms?COUNTS.forms:0; }
 function buildNav(){
   var c=ME.can, groups=isViewer()?[[],[],[]]:[['home','tasks','forms'],[],[]];
@@ -779,6 +791,7 @@ function openMore(){
   if(!$('sheet').innerHTML) hOverlay();
   $('sheet').innerHTML='<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet" role="dialog" aria-label="More pages"><div class="grab"></div><h4>More pages</h4>'+
     ex.map(function(k){ var b=navBadge(k); return '<a class="'+(k===VIEW?'on':'')+'" onclick="closeSheet();go(\''+k+'\')"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[k]+'</svg><div>'+LABELS[k][0]+'<small>'+(HINTS[k]||'')+'</small></div>'+(b?'<span class="nb">'+b+'</span>':'')+'</a>'; }).join('')+
+    (guideLinks().length?'<h4>Help</h4>'+guideLinks().map(function(g){ return '<a href="'+esc(g.url)+'" target="_blank" rel="noopener" onclick="closeSheet()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M9 9h5M9 13h5"/></svg><div>'+esc(g.title)+'<small>One-page PDF guide</small></div></a>'; }).join(''):'')+
     '<h4>Account</h4><a onclick="closeSheet();logout()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg><div>Sign out<small>'+esc(ME.user.Name)+' · '+esc(roleOne(ME.user.Role))+'</small></div></a></div></div>';
 }
 function closeSheet(fromBack){ var s=$('sheet'); if(!s||!s.innerHTML) return; s.innerHTML=''; if(!fromBack) hOverlayClosed(); }
@@ -811,7 +824,7 @@ function homeView(){
     var h='<section class="dhero">'+HERO+'<div><span class="dh-eye">'+esc(ME.settings.ORG_NAME||ME.settings.APP_TITLE)+'</span>'+
       '<h2>Hello, '+esc(first(ME.user.Name))+'</h2><p>'+esc(ME.settings.WELCOME)+'</p>'+
       '<div class="dh-act">'+(todo.length?'<button class="btn light" onclick="openForm(\''+todo[0].QID+'\')">Answer: '+esc(todo[0].Title)+' ›</button>':'')+
-      '<button class="btn '+(todo.length?'glassb':'light')+'" onclick="go(\'tasks\')">My tasks ›</button></div></div>'+
+      '<button class="btn '+(todo.length?'glassb':'light')+'" onclick="go(\'tasks\')">My tasks ›</button>'+guideLinks().map(function(g){ return '<a class="btn glassb" href="'+esc(g.url)+'" target="_blank" rel="noopener">📘 '+esc(g.title.replace(/^Guide for /,'Guide: '))+'</a>'; }).join('')+'</div></div>'+
       '<div class="dh-r glass"><div><b>'+open.length+'</b><span>Open tasks</span></div><div><b>'+late.length+'</b><span>Overdue</span></div><div><b>'+todo.length+'</b><span>To answer</span></div></div></section>';
     h+='<div class="dgrid"><div class="card"><div class="chead"><div><h3>Your next tasks</h3><div class="sub" style="margin:0">Most urgent first</div></div><button class="btn ghost sm" onclick="go(\'tasks\')">View all</button></div>'+
       (open.length?'<div class="tasklist">'+open.slice(0,5).map(taskRow).join('')+'</div>':'<div class="empty">No open tasks. 🎉</div>')+'</div>';
@@ -1369,7 +1382,7 @@ function resultsRender(){
   var h='<button class="btn ghost sm no-print" onclick="CACHE.insTab=\'Questionnaires\';go(\'insights\')" style="margin-bottom:14px">← All questionnaires</button>'+
     '<div class="headrow"><div class="pagehead"><div class="eye2">Results · '+esc(d.q.QID)+' · '+esc(d.q.Mode)+' · '+(d.q.Open==='Y'?'Open':'Closed')+'</div><h2>'+esc(d.q.Title)+'</h2>'+
     '<p><b>'+rows.length+'</b> response'+(rows.length===1?'':'s')+(RS.role||RS.sub?' match the filters (of '+d.responses.length+')':'')+(exp.length?' · '+doneN+' of '+exp.length+(PG.bySize?' leaders (subgroup sizes)':' expected')+' have answered':'')+' · updated '+esc(d.generated)+'</p></div>'+
-    '<div class="row no-print">'+(d.canEdit?'<button class="btn ghost sm" onclick="exportQ()">Export to Sheet</button>':'')+(d.canEdit&&impactSource(d)?'<button class="btn ghost sm" onclick="impactFrom()">Add figures to Impact</button>':'')+
+    '<div class="row no-print">'+(d.canDelete?'<button class="btn ghost sm" onclick="deletedList()">Deleted</button>':'')+(d.canEdit?'<button class="btn ghost sm" onclick="exportQ()">Export to Sheet</button>':'')+(d.canEdit&&impactSource(d)?'<button class="btn ghost sm" onclick="impactFrom()">Add figures to Impact</button>':'')+
     '<button class="btn ghost sm" onclick="window.print()">Print / PDF</button></div></div>'+
     (exp.length?'<div class="pbar" title="'+pct(doneN,exp.length)+'% answered"><i style="width:'+pct(doneN,exp.length)+'%"></i></div>':'')+
     '<div class="tabs no-print">'+tabs.map(function(t){ return '<button class="'+(RS.tab===t[0]?'on':'')+'" onclick="rsSet(\'tab\',\''+t[0]+'\')">'+t[1]+'</button>'; }).join('')+'</div>'+
@@ -1475,9 +1488,22 @@ function remindBuild(){
 }
 function deleteResp(id){
   var d=CACHE.qa, r=d.responses.filter(function(x){ return x.id===id; })[0]||{};
-  uiConfirm('Delete this response?','All answers in '+(r.name?r.name+'\'s response':'this response')+' will be removed from the results. A copy is kept in the "Deleted responses" tab of the Sheet, so it can be put back by hand if needed.','Delete response',function(){
+  uiConfirm('Delete this response?','All answers in '+(r.name?r.name+'\'s response':'this response')+' will be removed from the results. You can put it back later with the "Deleted" button on this page.','Delete response',function(){
     call('deleteResponse',{QID:d.q.QID,ResponseID:id}).then(function(x){ toast('Response deleted ('+x.answers+' answers)'); openResults(d.q.QID,'individual'); }).catch(function(e){ uiAlert('Could not delete',e.message||e); });
   },true);
+}
+function deletedList(){
+  var qid=CACHE.qa.q.QID;
+  modal('Deleted responses','<div id="delBody"><div class="loading">Loading…</div></div>',null,null);
+  call('listDeleted',{QID:qid}).then(function(L){ CACHE.deleted=L;
+    $('delBody').innerHTML=L.length?'<p class="muted" style="margin-bottom:10px">Restore puts a response back exactly as it was. It is recorded in the Log.</p>'+L.map(function(x,i){
+      return '<div class="pgroup" style="display:flex;gap:10px;align-items:center;justify-content:space-between"><div><b>'+esc(x.name)+'</b>'+(x.role?' · '+esc(rolesText(x.role)):'')+'<div class="muted">'+x.answers+' answers · sent '+esc(String(x.submitted).slice(0,16))+' · deleted by '+esc(x.deletedBy)+' on '+esc(x.deletedAt)+'</div></div><button class="btn sm" onclick="restoreResp('+i+')">Restore</button></div>'; }).join('')
+      :'<div class="empty">No deleted responses for this questionnaire.</div>';
+  }).catch(function(e){ $('delBody').innerHTML=msg(e.message||e,'err'); });
+}
+function restoreResp(i){
+  var x=CACHE.deleted[i], qid=CACHE.qa.q.QID;
+  call('restoreResponse',{QID:qid,ResponseID:x.id}).then(function(r){ closeModal(); toast('Restored: '+r.name+' ('+r.answers+' answers)'); openResults(qid,'individual'); }).catch(function(e){ uiAlert('Could not restore',e.message||e); });
 }
 function exportQ(){
   call('exportResponses',{QID:CACHE.qa.q.QID}).then(function(r){
@@ -1527,16 +1553,17 @@ function loadRecQ(){
 /* ---------- admin ---------- */
 function adminView(sub){
   if(sub) CACHE.adminSub=sub;
+  if(adminTabs().indexOf(CACHE.adminSub)<0) CACHE.adminSub=adminTabs()[0];
   if(CACHE.adminSub==='Log') return logView();
   view([['adminData']],function(r){
     var d=r[0]; CACHE.admin=d; sub=CACHE.adminSub||'People';
     var counts={People:d.people.length,Tasks:d.tasks.length,Questionnaires:d.questionnaires.length,Settings:''};
     var h=adminHead(sub,counts);
     if(sub==='People'){
-      h+='<div class="headrow" style="margin-bottom:12px"><p class="muted grow">People sign in with their email and access code. Use <b>Share</b> to copy a ready message and send it privately.</p><button class="btn" onclick="editPerson()">+ Add person</button></div>'+
+      h+='<div class="headrow" style="margin-bottom:12px"><p class="muted grow">People sign in with their email and access code. Use <b>Share</b> to copy a ready message (with their guide) and send it privately.'+(isAdminMe()?' <b>Edit</b> a person to give them permissions.':'')+'</p><button class="btn" onclick="editPerson()">+ Add person</button></div>'+
         rt([['Name','ttl'],['Email'],['Role'],['Subgroup'],['Code'],['Active'],['','act']], d.people.map(function(p,i){ var on=p.Active==='Y';
-          var row=['<span class="avatar">'+esc(initials(p.Name))+'</span><b>'+esc(p.Name)+'</b>',esc(p.Email),'<span class="rolepill">'+esc(roleOne(p.Role))+'</span>',esc(p.Subgroup),'<span class="code">'+esc(p.AccessCode)+'</span>','<span class="status '+(on?'st-ok':'')+'">'+(on?'Active':'Not active')+'</span>',
-            '<span style="white-space:nowrap"><button class="btn ghost sm" onclick="editPerson('+i+')">Edit</button> <button class="btn sm" onclick="shareCode('+i+')">Share</button></span>'];
+          var row=['<span class="avatar">'+esc(initials(p.Name))+'</span><b>'+esc(p.Name)+'</b>'+permChips(p),esc(p.Email),'<span class="rolepill">'+esc(roleOne(p.Role))+'</span>',esc(p.Subgroup),p.AccessCode?'<span class="code">'+esc(p.AccessCode)+'</span>':'<span class="muted">—</span>','<span class="status '+(on?'st-ok':'')+'">'+(on?'Active':'Not active')+'</span>',
+            p.canEdit===false?'<span class="muted">Admin only</span>':'<span style="white-space:nowrap"><button class="btn ghost sm" onclick="editPerson('+i+')">Edit</button> <button class="btn sm" onclick="shareCode('+i+')">Share</button></span>'];
           if(!on) row.style='opacity:.6'; return row; }));
     }
     if(sub==='Tasks'){
@@ -1564,10 +1591,12 @@ function adminView(sub){
     show(h);
   });
 }
+function adminTabs(){ if(isAdminMe()) return ['People','Tasks','Questionnaires','Settings','Log'];
+  return [['People','People'],['Tasks','Tasks'],['Questionnaires','Questionnaires']].filter(function(x){ return hasPerm(x[0]); }).map(function(x){ return x[1]; }); }
 function adminHead(sub,counts){
   counts=counts||{};
-  return pageHead('Admin','Manage who can sign in, the task plan, questionnaires and settings, and see who did what.')+
-    '<div class="tabs">'+['People','Tasks','Questionnaires','Settings','Log'].map(function(s){ return '<button class="'+(s===sub?'on':'')+'" onclick="SOFT=true;adminView(\''+s+'\');SOFT=false">'+s+(counts[s]!==undefined&&counts[s]!==''?'<b>'+counts[s]+'</b>':'')+'</button>'; }).join('')+'</div>';
+  return pageHead('Admin',isAdminMe()?'Manage who can sign in, the task plan, questionnaires and settings, and see who did what.':'The parts of the app the Admin has asked you to manage. Everything you change is recorded in the Log.')+
+    '<div class="tabs">'+adminTabs().map(function(s){ return '<button class="'+(s===sub?'on':'')+'" onclick="SOFT=true;adminView(\''+s+'\');SOFT=false">'+s+(counts[s]!==undefined&&counts[s]!==''?'<b>'+counts[s]+'</b>':'')+'</button>'; }).join('')+'</div>';
 }
 var LOGF={who:'',act:'',find:'',n:100};
 function logView(){
@@ -1604,23 +1633,30 @@ function settingInput(s,i){
         return '<div class="rn"><span class="idc">'+c+'</span><input type="text" id="rn_'+c+'_1" value="'+esc(x.one)+'" maxlength="40" aria-label="'+c+': name for one person" placeholder="One person"><input type="text" id="rn_'+c+'_2" value="'+esc(x.many)+'" maxlength="40" aria-label="'+c+': name for the group" placeholder="The group"></div>'; }).join('')+
       '</div><div class="help">Left: the name for one person (e.g. Shepherd). Right: the name for the group (e.g. Shepherds).</div>';
   }
+  if(s.Key==='AUDIT_TOOLS_ROLES'){ var cur=roleList(v);
+    return '<input type="hidden" id="set'+i+'" value="'+esc(v)+'"><div class="chkset" style="display:flex;flex-wrap:wrap;gap:6px">'+['Lead','Coordinator','Member'].map(function(r){ return '<label class="opt" style="margin:0"><input type="checkbox" value="'+r+'"'+(cur.indexOf(r)>=0?' checked':'')+' onchange="var c=[].map.call(this.closest(\'.chkset\').querySelectorAll(\'input:checked\'),function(x){return x.value;});$(\'set'+i+'\').value=c.join(\', \')"><span>'+esc(ROLE_PL[r]||r)+'</span></label>'; }).join('')+'</div>'; }
   if(s.Key==='WELCOME'||s.Key==='LOGIN_TEXT') return '<textarea id="set'+i+'" style="min-height:70px">'+esc(v)+'</textarea>';
   return '<input type="text" id="set'+i+'" value="'+esc(v)+'">';
 }
 function editPerson(i){
-  var d=CACHE.admin, p=i===undefined?{Active:'Y',Role:'Member'}:d.people[i];
-  formModal(i===undefined?'Add person':'Edit person',[
+  var d=CACHE.admin, p=i===undefined?{Active:'Y',Role:'Member'}:d.people[i], adm=isAdminMe();
+  var roles=d.roles.filter(function(r){ return adm||(r!=='Admin'&&(r!=='Team'||hasPerm('PeopleTeam'))); });
+  var fields=[
     {k:'Name',l:'Full name',req:1},{k:'Email',l:'Email (used to sign in)',t:'email'},
-    {k:'Role',l:'Role',t:'select',o:d.roles,labels:d.roles.map(roleOne),half:1,help:roleOne('Admin')+': everything · '+roleOne('Team')+': audit team pages · '+roleOne('Lead')+', '+roleOne('Coordinator')+', '+roleOne('Member')+': their own tasks and questionnaires'},
+    {k:'Role',l:'Role',t:'select',o:roles,labels:roles.map(roleOne),half:1,help:'The role decides which questions they get. What they can do in the app comes from the role and their permissions.'},
     {k:'Active',l:'Active (can sign in)',t:'select',o:['Y','N'],half:1},
-    {k:'Subgroup',l:'Subgroup',t:'select',o:ME.lists.Subgroups,blank:1}
-  ],p,function(v){ if(p.PersonID) v.PersonID=p.PersonID; return call('savePerson',v); },
+    {k:'Subgroup',l:'Subgroup',t:'select',o:ME.lists.Subgroups,blank:1}];
+  if(adm) fields.push({k:'Permissions',l:'Permissions (what they can manage)',t:'perms',help:'Only the Admin can change these. Everything they do is recorded in the Log. Settings, the viewer code, the Log and deleting or restoring responses stay with the Admin.'});
+  formModal(i===undefined?'Add person':'Edit person',fields,p,function(v){ if(p.PersonID) v.PersonID=p.PersonID; return call('savePerson',v); },
   p.PersonID?{label:'New access code',fn:function(){ uiConfirm('New access code?','Give '+p.Name+' a new access code? The old one will stop working.','Make new code',function(){ call('resetCode',{PersonID:p.PersonID}).then(function(c){ closeModal(); adminView('People'); uiAlert('New access code','New code for '+p.Name+': '+c+'\n\nUse Share to send it to them.'); }).catch(function(e){uiAlert('Could not change the code',e.message||e);}); }); }}:null);
 }
 function shareCode(i){
   var p=CACHE.admin.people[i], url=CACHE.admin.url||'(app link)';
-  var text='Grace and peace '+first(p.Name)+',\n\nHere is your access to the '+(ME.settings.APP_TITLE)+':\nLink: '+url+'\nEmail: '+p.Email+'\nAccess code: '+p.AccessCode+'\n\nPlease keep your code private.';
-  modal('Message for '+p.Name,'<p class="muted" style="margin-bottom:10px">Copy and send this privately (WhatsApp, Telegram or email).</p><textarea id="shareT" style="min-height:190px">'+esc(text)+'</textarea>',null,
+  var gs=p.guides||[];
+  var text='Grace and peace '+first(p.Name)+',\n\nHere is your access to the '+(ME.settings.APP_TITLE)+':\nLink: '+url+'\nEmail: '+p.Email+'\nAccess code: '+p.AccessCode+'\n\n'+
+    (gs.length?'📘 Your guide'+(gs.length>1?'s':'')+' (one page):\n'+gs.map(function(g){ return g.title+': '+g.url; }).join('\n')+'\n\n':'')+'Please keep your code private.';
+  modal('Message for '+p.Name,'<p class="muted" style="margin-bottom:10px">Send this privately. '+(gs.length?'It includes the guide for their role'+(permList(p.Permissions).length?' and permissions':'')+'.':'Guide links appear here once APP_URL is set and the guides folder is on your web host.')+'</p><textarea id="shareT" style="min-height:220px">'+esc(text)+'</textarea>'+
+    '<div class="row" style="margin-top:10px"><button class="btn wa" onclick="window.open(\'https://wa.me/?text=\'+encodeURIComponent($(\'shareT\').value),\'_blank\',\'noopener\')">'+WA_IC+'Open WhatsApp</button></div>',null,
     {label:'Copy message',primary:1,fn:function(){ var t=$('shareT'); t.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} toast(ok?'Message copied':'Select the text and copy it'); }});
 }
 function editTask(i){
@@ -1720,6 +1756,9 @@ function formModal(title,fields,rec,saveFn,extra,noReload){
     else if(t==='textarea') inp='<textarea id="'+id+'">'+esc(v)+'</textarea>';
     else if(t==='roles'){ var cur=String(v||'All').split(',').map(function(s){return s.trim();});
       inp='<div class="chkset" id="'+id+'">'+['All'].concat(CACHE.admin?CACHE.admin.roles:[]).map(function(r){ return '<label class="opt"><input type="checkbox" value="'+r+'"'+(cur.indexOf(r)>=0?' checked':'')+'><span>'+esc(r==='All'?'Everyone':roleOne(r))+'</span></label>'; }).join('')+'</div>'; }
+    else if(t==='perms'){ var cp=permList(v);
+      inp='<div id="'+id+'" class="permset">'+PERM_INFO.map(function(x){ return '<label class="opt"><input type="checkbox" value="'+x[0]+'"'+(cp.indexOf(x[0])>=0?' checked':'')+(x[0]==='People'?' onchange="var s=$(\'ptSub\');if(s)s.style.display=this.checked?\'\':\'none\'"':'')+'><span><b>'+esc(x[1])+'</b><br><small class="muted">'+esc(x[2])+'</small></span></label>'+
+        (x[0]==='People'?'<label class="opt" id="ptSub" style="margin-left:28px;'+(cp.indexOf('People')>=0?'':'display:none')+'"><input type="checkbox" value="PeopleTeam"'+(cp.indexOf('PeopleTeam')>=0?' checked':'')+'><span>Can also add and edit <b>audit team</b> members</span></label>':''); }).join('')+'</div>'; }
     else inp='<input type="'+t+'" id="'+id+'" value="'+esc(v)+'">';
     var html='<div class="field"><label for="'+id+'">'+esc(f.l)+(f.req?' <span style="color:var(--flame)">*</span>':'')+'</label>'+inp+(f.help?'<div class="help">'+esc(f.help)+'</div>':'')+'</div>';
     if(f.half){ if(pend!==null){ parts.push('<div class="opt2">'+pend+html+'</div>'); pend=null; } else pend=html; }
@@ -1731,7 +1770,8 @@ function formModal(title,fields,rec,saveFn,extra,noReload){
     var out={};
     fields.forEach(function(f,i){
       var el=$('ff'+i);
-      if(f.t==='roles'){ var ch=Array.prototype.filter.call(el.querySelectorAll('input'),function(x){return x.checked;}).map(function(x){return x.value;});
+      if(f.t==='perms'){ out[f.k]=Array.prototype.filter.call(el.querySelectorAll('input'),function(x){ return x.checked&&(x.value!=='PeopleTeam'||el.querySelector('input[value=People]').checked); }).map(function(x){ return x.value; }).join(', '); }
+      else if(f.t==='roles'){ var ch=Array.prototype.filter.call(el.querySelectorAll('input'),function(x){return x.checked;}).map(function(x){return x.value;});
         out[f.k]=(!ch.length||ch.indexOf('All')>=0)?'All':ch.join(','); }
       else if(!f.dis) out[f.k]=el.value;
       if(f.req&&!out[f.k]) throw new Error('Please fill in: '+f.l);
