@@ -323,7 +323,8 @@ nav a.more{display:none}
 .gans{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);max-width:440px}
 .pgroup{padding:12px 0;border-top:1px solid #f0f1f7}
 .tabs .ts{display:none}
-.rnames{display:grid;gap:8px}.rn{display:grid;grid-template-columns:96px 1fr 1fr;gap:8px;align-items:center}
+.rnames{display:grid;gap:8px}
+.alsobox{margin:14px 0 4px;padding:14px 14px 6px;border:1.5px dashed var(--flame-line);border-radius:14px;background:#fffafa}.rn{display:grid;grid-template-columns:96px 1fr 1fr;gap:8px;align-items:center}
 @media(max-width:560px){.rn{grid-template-columns:1fr 1fr}.rn .idc{grid-column:1/-1}}
 .pc{display:inline-block;min-width:48px;padding:2px 6px;border-radius:6px;background:linear-gradient(90deg,var(--flame-soft) var(--p),transparent var(--p));font-weight:600}
 details>summary.link{cursor:pointer;display:inline-block;margin:6px 0}
@@ -634,14 +635,17 @@ function onBack(){
 
 /* ---------- auto-save: answers are kept on this phone while filling a questionnaire ---------- */
 function draftKey(d){ var who=d.about?'n:'+String(d.about.name).toLowerCase():(AUTH&&AUTH.email?'e:'+String(AUTH.email).toLowerCase():'anon'); return 'draft:'+d.q.QID+':'+who; }
-function draftSave(){
+function draftSave(e){
+  if(e&&e.target&&e.target.name==='alsoR') return;
+  clearTimeout(draftSave.h); draftSave.h=setTimeout(draftNow,400);
+}
+/* Keeps answers already given for questions that are hidden again (e.g. a role was unticked), so ticking it back restores them. */
+function draftNow(){
   clearTimeout(draftSave.h);
-  draftSave.h=setTimeout(function(){
-    var d=CACHE.form; if(!d||!$('fBtn')) return; var a={};
-    d.questions.forEach(function(q,i){ var v=qValue(q,i); if(!isEmpty(v)) a[q.QuestionID]=v; });
-    store(draftKey(d),{t:Date.now(),a:a});
-    var el=$('fSaved'); if(el) el.textContent='✓ Saved on this phone '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  },400);
+  var d=CACHE.form; if(!d||!$('fBtn')) return; var old=load(draftKey(d)), a=(old&&old.a)||{};
+  d.questions.forEach(function(q,i){ var v=qValue(q,i); if(!isEmpty(v)) a[q.QuestionID]=v; else delete a[q.QuestionID]; });
+  store(draftKey(d),{t:Date.now(),a:a});
+  var el=$('fSaved'); if(el) el.textContent='✓ Saved on this phone '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 }
 function cssEsc(x){ return String(x).replace(/["\\]/g,'\\$&'); }
 function setQValue(q,i,v){
@@ -729,6 +733,10 @@ function enterApp(d){
 }
 function isViewer(){ return !!(ME&&ME.user.Role==='Viewer'); }
 function roleOne(c){ return ROLE_ONE[c]||c; }
+/* v1.6: a person can hold several roles; Responses keep them as "Coordinator, Member". */
+function roleList(s){ return String(s||'').split(',').map(function(x){ return x.trim(); }).filter(String); }
+function rolesText(s){ return (Array.isArray(s)?s:roleList(s)).map(roleOne).join(' + '); }
+function forRoles(all,roles){ return all.filter(function(q){ var a=String(q.ShowForRoles||'All'); return a==='All'||roleList(a).some(function(k){ return roles.indexOf(k)>=0; }); }); }
 function meCard(){
   $('me').innerHTML='<span class="avatar">'+esc(initials(ME.user.Name))+'</span><div><b>'+esc(ME.user.Name)+'</b><small>'+esc(roleOne(ME.user.Role))+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</small><br><button class="so" onclick="logout()">'+(isViewer()?'Close results':'Sign out')+'</button></div>';
 }
@@ -933,26 +941,44 @@ function openForm(qid){
   call('getQuestionnaire',{QID:qid}).then(function(d){
     if(seq!==VIEWSEQ) return;
     if(d.submitted){ show('<div class="card formcard">'+msg('You have already submitted this questionnaire. Thank you.','ok')+'<button class="btn ghost" onclick="go(\'forms\')">Back to questionnaires</button></div>'); return; }
-    renderForm(d,false);
+    CACHE.formBase=d; signedForm(load(alsoKey(d))||[],false);
   }).catch(function(e){ if(seq===VIEWSEQ) fail(e); });
+}
+function alsoKey(d){ return 'also:'+d.q.QID+':'+String(AUTH&&AUTH.email||'').toLowerCase(); }
+function signedForm(also,quiet){
+  var b=CACHE.formBase, ok=b.alsoRoles||[]; also=(also||[]).filter(function(r){ return ok.indexOf(r)>=0; });
+  var roles=[b.role].concat(also);
+  var d={q:b.q,questions:b.all?forRoles(b.all,roles):b.questions,role:b.role,roles:roles,roleSpecific:b.roleSpecific,alsoRoles:ok,also:also};
+  if(quiet){ SOFT=true; try{ renderForm(d,false,null,true); } finally { SOFT=false; } } else renderForm(d,false);
+}
+function alsoChange(){
+  draftNow();
+  var ex=Array.prototype.map.call(document.querySelectorAll('input[name="alsoR"]:checked'),function(x){ return x.value; });
+  store(alsoKey(CACHE.formBase),ex); signedForm(ex,true);
+  toast(ex.length?'Questions for '+rolesText(ex)+' added':'Extra role questions removed');
 }
 function previewForm(qid){
   var role=$('pvRole')?$('pvRole').value:(CACHE.pvRole||'Member'); CACHE.pvRole=role; VIEWSEQ++; var seq=VIEWSEQ; hPage('pv:'+qid+':'+role,function(){ previewForm(qid); }); show('<div class="loading">Preparing the preview…</div>');
   call('previewQuestionnaire',{QID:qid,Role:role}).then(function(d){ if(seq===VIEWSEQ) renderForm(d,false,role); }).catch(function(e){ if(seq===VIEWSEQ) fail(e); });
 }
-function renderForm(d,isPublic,preview){
+function renderForm(d,isPublic,preview,quiet){
   CACHE.form=d; var sec=null, n=0, qs=d.questions;
   var secAud={}; qs.forEach(function(q){ var s=q.Section||'', a=String(q.ShowForRoles||'All'); if(!(s in secAud)) secAud[s]=a; else if(secAud[s]!==a) secAud[s]='*'; });
   var mins=Math.max(1,Math.round(qs.reduce(function(m,q){ return m+(q.Type==='paragraph'?1.5:q.Type==='grid'?1:0.5); },0)));
   var role=isPublic?(d.about?d.about.role:''):(preview||d.role||(ME?ME.user.Role:''));
+  var rl=d.roles||(isPublic&&d.about?roleList(d.about.roles||d.about.role):(role?[role]:[]));
   var h='<div class="card formcard"><div class="eye2">'+(preview?'Preview':'Questionnaire')+'</div><h2 style="font-size:28px;font-weight:800">'+esc(d.q.Title)+'</h2>';
   if(d.q.Intro) h+='<p style="color:var(--ink2);margin-top:8px">'+esc(d.q.Intro).replace(/\n/g,'<br>')+'</p>';
   h+='<div class="row" style="margin-top:10px;gap:6px">'+(d.q.Deadline?'<span class="due">Deadline: '+fmtDate(d.q.Deadline)+'</span>':'')+'<span class="tag">'+qs.length+' question'+(qs.length===1?'':'s')+'</span><span class="tag">About '+mins+' min</span></div>';
   if(preview) h+='<div class="banner pv">👁️ <div><b>Preview as '+esc(ROLE_ONE[preview]||preview)+'.</b> This is exactly what they see. Nothing is saved.</div></div>';
   h+= d.q.Mode==='Anonymous' ? '<div class="banner good">🔒 <div><b>Anonymous.</b> Your name and email are not saved with your answers.</div></div>'
-                             : '<div class="banner">✍️ <div>'+(preview?'Their name is recorded with their answers.':d.about?'Answering as <b>'+esc(d.about.name)+'</b> · '+esc(roleOne(d.about.role))+'. <button class="link" onclick="history.back()">Change</button>':'Your name will be recorded with your answers'+(ME?' (<b>'+esc(ME.user.Name)+'</b>)':'')+'.')+'</div></div>';
-  if(role && d.roleSpecific) h+='<div class="banner info">👤 <div>'+(preview?'They are':'You are')+' answering as <b>'+esc(ROLE_ONE[role]||role)+'</b>. Some sections are only for certain roles (subgroup coordinators, the main coordinator…). '+
-    (qs.some(function(q){ return q.ShowForRoles!=='All'; })?'Sections for '+(preview?'this':'your')+' role are marked <span class="rtag">For '+esc(ROLE_PL[role]||role)+'</span>.':'The extra sections are for other roles, so '+(preview?'they':'you')+' only see the questions for everyone.')+'</div></div>';
+                             : '<div class="banner">✍️ <div>'+(preview?'Their name is recorded with their answers.':d.about?'Answering as <b>'+esc(d.about.name)+'</b> · '+esc(rolesText(rl))+'. <button class="link" onclick="history.back()">Change</button>':'Your name will be recorded with your answers'+(ME?' (<b>'+esc(ME.user.Name)+'</b>)':'')+'.')+'</div></div>';
+  var mineQ=qs.filter(function(q){ return q.ShowForRoles!=='All'; });
+  if(rl.length && d.roleSpecific) h+='<div class="banner info">👤 <div>'+(preview?'They are':'You are')+' answering as <b>'+esc(rolesText(rl))+'</b>. Some sections are only for certain roles (subgroup coordinators, the main coordinator…). '+
+    (mineQ.length?'Sections for '+(preview?'this':'your')+' role'+(rl.length>1?'s':'')+' are marked <span class="rtag">For '+esc(rolesLabel(mineQ[0].ShowForRoles))+'</span>.':'The extra sections are for other roles, so '+(preview?'they':'you')+' only see the questions for everyone.')+'</div></div>';
+  if(!isPublic && !preview && d.alsoRoles && d.alsoRoles.length && d.roleSpecific)
+    h+='<div class="alsobox"><div class="ql" style="font-weight:700;margin-bottom:4px">Do you also serve as…</div><div class="muted" style="margin-bottom:10px">Tick every other role you hold, so you also get the questions for it. Each question appears once.</div>'+
+      d.alsoRoles.map(function(r){ return '<label class="opt"><input type="checkbox" name="alsoR" value="'+esc(r)+'"'+((d.also||[]).indexOf(r)>=0?' checked':'')+' onchange="alsoChange()"><span>'+esc(roleOne(r))+'</span></label>'; }).join('')+'</div>';
   qs.forEach(function(q,i){
     var s=q.Section||'', a=String(q.ShowForRoles||'All');
     if(q.Section && q.Section!==sec){ sec=q.Section;
@@ -969,7 +995,7 @@ function renderForm(d,isPublic,preview){
     var fc=(isPublic?$('pMain'):$('main')).querySelector('.formcard');
     if(fc){ fc.oninput=draftSave; fc.onchange=draftSave; }
     var restored=draftRestore();
-    if(restored&&$('fMsg')) $('fMsg').innerHTML=msg('Welcome back. '+restored+' answer'+(restored===1?' was':'s were')+' restored from this phone. Carry on where you stopped.','ok');
+    if(restored&&$('fMsg')&&!quiet) $('fMsg').innerHTML=msg('Welcome back. '+restored+' answer'+(restored===1?' was':'s were')+' restored from this phone. Carry on where you stopped.','ok');
   }
 }
 function opts(q){ return String(q.Options||'').split(';').map(function(s){return s.trim();}).filter(String); }
@@ -1008,7 +1034,7 @@ function submitForm(isPublic){
   d.questions.forEach(function(q,i){ var v=qValue(q,i); answers[q.QuestionID]=v; var w=$('qw'+i); var m=q.Required&&isEmpty(v); w.className='qitem'+(m?' miss':''); if(m&&missing===null) missing=i; });
   if(missing!==null){ $('fMsg').innerHTML=msg('Please answer the questions marked *','err'); $('qw'+missing).scrollIntoView({behavior:'smooth',block:'center'}); return; }
   $('fBtn').disabled=true; $('fBtn').textContent='Submitting…';
-  (isPublic?pcall('submitPublic',{QID:d.q.QID,answers:answers,about:d.about||null}):call('submit',{QID:d.q.QID,answers:answers})).then(function(r){
+  (isPublic?pcall('submitPublic',{QID:d.q.QID,answers:answers,about:d.about||null}):call('submit',{QID:d.q.QID,answers:answers,also:d.also||[]})).then(function(r){
     draftClear(d);
     if(isPublic&&d.about){ var a=answeredHere(d.q.QID); a.push(d.about.name); store('answered:'+d.q.QID,a); store('about:'+d.q.QID,null); CACHE.another=false; }
     var done='<div class="card formcard" style="text-align:center;padding:44px 24px"><div style="font-size:54px">🙏</div><h2 style="font-size:26px;font-weight:800;margin:8px 0">Thank you</h2><p style="color:var(--ink2)">'+esc(r.message)+'</p>'+
@@ -1037,25 +1063,28 @@ function aboutView(d){
   }
   h+='<div class="secbar"><span>About you</span><span class="secfor">Step 1 of 2</span></div>'+
     '<div class="qitem"><label class="ql" for="abName"><span class="qn">1</span>Your full name <span class="req">*</span></label><input type="text" id="abName" maxlength="80" autocomplete="name" value="'+esc(ab.name||'')+'" placeholder="First and last name"></div>'+
-    '<div class="qitem"><div class="ql" style="font-weight:600;margin-bottom:8px"><span class="qn">2</span>Your role in JEGRUN <span class="req">*</span></div>'+
-      (d.roles||[]).map(function(r){ return '<label class="opt"><input type="radio" name="abRole" value="'+esc(r)+'"'+(ab.role===r?' checked':'')+'><span>'+esc(roleOne(r))+'</span></label>'; }).join('')+'</div>'+
+    '<div class="qitem"><div class="ql" style="font-weight:600;margin-bottom:4px"><span class="qn">2</span>Your role'+((d.roles||[]).length>1?'s':'')+' in JEGRUN <span class="req">*</span></div>'+
+      ((d.roles||[]).length>1?'<div class="muted" style="margin-bottom:8px">Tick <b>every</b> role you hold. You will get the questions for each of them (each question once).</div>':'')+
+      (d.roles||[]).map(function(r){ var mine=roleList(ab.roles||ab.role); return '<label class="opt"><input type="checkbox" name="abRole" value="'+esc(r)+'"'+(mine.indexOf(r)>=0?' checked':'')+'><span>'+esc(roleOne(r))+'</span></label>'; }).join('')+
+      ((d.roles||[]).length>2?'<button class="link" type="button" onclick="Array.prototype.forEach.call(document.querySelectorAll(\'input[name=abRole]\'),function(x){ x.checked=true; })">Tick all</button>':'')+'</div>'+
     '<div class="qitem"><label class="ql" for="abEmail"><span class="qn">3</span>Email <span class="muted">(optional)</span></label><input type="email" id="abEmail" maxlength="120" autocomplete="email" value="'+esc(ab.email||'')+'" placeholder="you@example.org"><div class="help muted" style="margin-top:6px">Only if you are happy for the audit team to contact you about your answers.</div></div>'+
     '<div class="banner">✍️ <div>Your name and role are saved with your answers and seen by the audit team. Please do not include anyone\'s phone number or any passwords.</div></div>'+
     '<div id="abMsg"></div><button class="btn big" onclick="aboutNext()">Continue to the questions →</button></div>';
   $('pMain').innerHTML=h;
 }
 function aboutNext(){
-  var name=$('abName').value.replace(/\s+/g,' ').trim(), r=document.querySelector('input[name="abRole"]:checked'), em=$('abEmail').value.trim();
+  var name=$('abName').value.replace(/\s+/g,' ').trim(), em=$('abEmail').value.trim();
+  var rs=Array.prototype.map.call(document.querySelectorAll('input[name="abRole"]:checked'),function(x){ return x.value; });
   if(name.length<2){ $('abMsg').innerHTML=msg('Please write your full name.','err'); $('abName').focus(); return; }
-  if(!r){ $('abMsg').innerHTML=msg('Please choose your role.','err'); return; }
+  if(!rs.length){ $('abMsg').innerHTML=msg('Please tick your role (or roles).','err'); return; }
   if(em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ $('abMsg').innerHTML=msg('Please check your email, or leave it empty.','err'); return; }
-  CACHE.about={name:name,role:r.value,email:em}; store('about:'+CACHE.pub.q.QID,CACHE.about);
+  CACHE.about={name:name,roles:rs,role:rs.join(', '),email:em}; store('about:'+CACHE.pub.q.QID,CACHE.about);
   pubQuestions(); hPage('pubq',pubQuestions,formDirty); window.scrollTo(0,0);
 }
 function pubQuestions(){
-  var d=CACHE.pub, role=CACHE.about.role;
-  var qs=d.questions.filter(function(q){ var a=String(q.ShowForRoles||'All'); return a==='All'||a.split(',').map(function(x){ return x.trim(); }).indexOf(role)>=0; });
-  renderForm({q:d.q,questions:qs,role:role,roleSpecific:d.questions.some(function(q){ return q.ShowForRoles!=='All'; })?1:0,about:CACHE.about},true);
+  var d=CACHE.pub, roles=roleList(CACHE.about.roles||CACHE.about.role);
+  var qs=forRoles(d.questions,roles);
+  renderForm({q:d.q,questions:qs,role:roles[0],roles:roles,roleSpecific:d.questions.some(function(q){ return q.ShowForRoles!=='All'; })?1:0,about:CACHE.about},true);
 }
 
 /* ---------- content ---------- */
@@ -1181,7 +1210,7 @@ function subQ(d){ return d.questions.filter(function(x){ return x.Type==='checkb
 function rsFiltered(d){
   var sq=subQ(d);
   return d.responses.filter(function(r){
-    if(RS.role && r.role!==RS.role) return false;
+    if(RS.role && roleList(r.role).indexOf(RS.role)<0) return false;
     if(RS.sub && !(splitAns(r.subgroup).indexOf(RS.sub)>=0 || (sq && splitAns(r.a[sq.QuestionID]).indexOf(RS.sub)>=0))) return false;
     return true; });
 }
@@ -1202,11 +1231,11 @@ function subCounts(d,rows){
 }
 function rsPeople(d){ return d.people.filter(function(p){ return (!RS.role||p.role===RS.role)&&(!RS.sub||p.subgroup===RS.sub); }); }
 function rsGroups(d,rows){
-  if(RS.cmp==='role'){ var m={}; rows.forEach(function(r){ var k=r.role||'(anonymous)'; (m[k]=m[k]||[]).push(r); }); return m; }
+  if(RS.cmp==='role'){ var m={}; rows.forEach(function(r){ var ks=roleList(r.role); if(!ks.length) ks=['(anonymous)']; ks.forEach(function(k){ (m[k]=m[k]||[]).push(r); }); }); return m; }
   if(RS.cmp==='sub'){ var sq=subQ(d), m2={}; rows.forEach(function(r){ var ks=sq?splitAns(r.a[sq.QuestionID]):[]; if(!ks.length) ks=splitAns(r.subgroup); if(!ks.length) ks=['(no subgroup)']; ks.forEach(function(k){ (m2[k]=m2[k]||[]).push(r); }); }); return m2; }
   return null;
 }
-function sawQ(x,r){ var a=String(x.ShowForRoles||'All'); return a==='All'||!r.role||a.split(',').map(trimS).indexOf(r.role)>=0; }
+function sawQ(x,r){ var a=String(x.ShowForRoles||'All'), mine=roleList(r.role); return a==='All'||!mine.length||roleList(a).some(function(k){ return mine.indexOf(k)>=0; }); }
 function qStats(x,rows){
   var seen=rows.filter(function(r){ return sawQ(x,r); });
   var vals=seen.map(function(r){ return {r:r,v:r.a[x.QuestionID]||''}; }).filter(function(o){ return o.v!==''; });
@@ -1255,7 +1284,7 @@ function words(vals){
   return Object.keys(m).map(function(k){ return {w:k,n:m[k]}; }).filter(function(x){ return x.n>1; }).sort(function(a,b){ return b.n-a.n||a.w.localeCompare(b.w); }).slice(0,14);
 }
 function hl(v,f){ var e=esc(v); if(!f) return e; var fe=esc(f).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); return e.replace(new RegExp('('+fe+')','gi'),'<mark>$1</mark>'); }
-function who(r){ return r.name?'<small>'+esc(r.name)+' · '+esc(ROLE_ONE[r.role]||r.role)+(r.subgroup?' · '+esc(r.subgroup):'')+'</small>':''; }
+function who(r){ return r.name?'<small>'+esc(r.name)+' · '+esc(rolesText(r.role))+(r.subgroup?' · '+esc(r.subgroup):'')+'</small>':''; }
 function textList(vals,key,limit){
   var f=RS.find||'', list=f?vals.filter(function(o){ return String(o.v).toLowerCase().indexOf(f)>=0; }):vals;
   var shown=RS.more[key]||limit, wd=words(vals), h='';
@@ -1332,7 +1361,7 @@ function perDay(rows){
 function resultsRender(){
   var d=CACHE.qa; if(!d) return;
   var rows=rsFiltered(d), anon=d.q.Mode==='Anonymous', roles=[], subs=[];
-  d.people.concat(d.responses).forEach(function(p){ if(p.role&&roles.indexOf(p.role)<0) roles.push(p.role); splitAns(p.subgroup).forEach(function(g){ if(subs.indexOf(g)<0) subs.push(g); }); });
+  d.people.concat(d.responses).forEach(function(p){ roleList(p.role).forEach(function(k){ if(roles.indexOf(k)<0) roles.push(k); }); splitAns(p.subgroup).forEach(function(g){ if(subs.indexOf(g)<0) subs.push(g); }); });
   (ME.lists.Subgroups||[]).forEach(function(s){ if(subs.indexOf(s)<0) subs.push(s); }); subs.sort();
   roles.sort(function(a,b){ return ROLE_ORDER.indexOf(a)-ROLE_ORDER.indexOf(b); });
   var PG=rsProgress(d,rows), exp={length:PG.exp}, doneN=PG.done, pend=PG.pend;
@@ -1383,7 +1412,7 @@ function rsIndividual(d,rows,anon){
   var h='<div class="navq card no-print"><button class="btn ghost" '+(i<=0?'disabled':'')+' onclick="rsSet(\'ri\','+(i-1)+')" aria-label="Previous response">◀</button>'+
     '<select onchange="rsSet(\'ri\',+this.value)" aria-label="Choose a response">'+rows.map(function(x,k){ return '<option value="'+k+'"'+(k===i?' selected':'')+'>'+(k+1)+' of '+rows.length+' · '+esc(nm(x))+(x.dup?' ⚠':'')+'</option>'; }).join('')+'</select>'+
     '<button class="btn ghost" '+(i>=rows.length-1?'disabled':'')+' onclick="rsSet(\'ri\','+(i+1)+')" aria-label="Next response">▶</button></div>';
-  h+='<div class="card formcard"><div class="chead"><div><div class="eye2">Response '+(i+1)+' of '+rows.length+'</div><h3 style="font-size:22px">'+esc(nm(r))+'</h3><p class="muted" style="margin-bottom:6px">'+(r.role?esc(ROLE_ONE[r.role]||r.role)+' · ':'')+(r.subgroup?esc(r.subgroup)+' · ':'')+'Submitted '+esc(r.submitted)+'</p></div>'+
+  h+='<div class="card formcard"><div class="chead"><div><div class="eye2">Response '+(i+1)+' of '+rows.length+'</div><h3 style="font-size:22px">'+esc(nm(r))+'</h3><p class="muted" style="margin-bottom:6px">'+(r.role?esc(rolesText(r.role))+' · ':'')+(r.subgroup?esc(r.subgroup)+' · ':'')+'Submitted '+esc(r.submitted)+'</p></div>'+
     (d.canDelete?'<button class="btn danger sm no-print" onclick="deleteResp(\''+esc(r.id)+'\')">Delete response</button>':'')+'</div>'+
     (r.dup?'<div class="banner pv">⚠️ <div>Another response has the same name. If it is the same person answering twice, delete the one you do not want to keep.</div></div>':'');
   d.questions.forEach(function(x,k){ if(!sawQ(x,r)) return;
@@ -1477,7 +1506,7 @@ function findingFromPoints(){
 }
 function impactSource(d){
   var nums=d.questions.filter(function(x){ return x.Type==='number'; }); if(!nums.length) return null;
-  var r=d.responses.filter(function(r){ return r.role==='Lead'&&nums.some(function(x){ return r.a[x.QuestionID]; }); }).pop();
+  var r=d.responses.filter(function(r){ return roleList(r.role).indexOf('Lead')>=0&&nums.some(function(x){ return r.a[x.QuestionID]; }); }).pop();
   return r?{r:r,nums:nums}:null;
 }
 function impactFrom(){
@@ -1554,7 +1583,7 @@ function logRender(){
     '<select onchange="'+set('act','this.value')+'" aria-label="Action"><option value="">All actions</option>'+options(acts,LOGF.act)+'</select>'+
     '<input type="search" placeholder="Search the log" value="'+esc(LOGF.find)+'" onchange="'+set('find','this.value')+'" style="flex:1 1 180px;width:auto"><span class="muted">'+rows.length+' entries</span></div>'+
     (rows.length?rt([['Time'],['Who','ttl'],['Role'],['Action'],['Details','wrap']], rows.slice(0,LOGF.n).map(function(x){
-      return ['<span style="white-space:nowrap">'+esc(x.t)+'</span>','<b>'+esc(x.who||'—')+'</b>',x.role?esc(roleOne(x.role)):'',
+      return ['<span style="white-space:nowrap">'+esc(x.t)+'</span>','<b>'+esc(x.who||'—')+'</b>',x.role?esc(rolesText(x.role)):'',
         '<span class="status '+(/Delete|Failed/.test(x.action)?'st-od':/Answered/.test(x.action)?'st-ok':/Opened/.test(x.action)?'':'st-in')+'">'+esc(x.action)+'</span>',esc(x.details)]; }))+
       (rows.length>LOGF.n?'<button class="btn ghost" onclick="LOGF.n+=100;SOFT=true;logRender();SOFT=false" style="margin-top:12px">Show more ('+(rows.length-LOGF.n)+' more)</button>':'')
     :'<div class="card"><div class="empty">Nothing in the log yet.</div></div>'));
@@ -1607,7 +1636,7 @@ function editTask(i){
 }
 function shareQLink(i){
   var q=CACHE.admin.questionnaires[i], link=CACHE.admin.url+'?q='+q.QID;
-  var t='*'+q.Title+'*\n\nGrace and peace! Please take a few minutes to answer this questionnaire for our review'+(q.Deadline?' by *'+fmtDate(q.Deadline)+'*':'')+'. Your answers help us serve this generation better. 🙏\n\n👉 '+link+'\n\nNo sign-in needed.'+(q.Mode==='Named'?' Fill in your name and role first, then the questions for your role.':' Your answers are anonymous.')+' Your answers save on your phone as you go.';
+  var t='*'+q.Title+'*\n\nGrace and peace! Please take a few minutes to answer this questionnaire for our review'+(q.Deadline?' by *'+fmtDate(q.Deadline)+'*':'')+'. Your answers help us serve this generation better. 🙏\n\n👉 '+link+'\n\nNo sign-in needed.'+(q.Mode==='Named'?' Fill in your name and tick your role(s) first, then the questions for your role(s).':' Your answers are anonymous.')+' Your answers save on your phone as you go.';
   modal('Share the questionnaire link','<div class="field"><label for="waT">Message (you can edit it)</label><textarea id="waT" style="min-height:220px;font-size:14px" oninput="waCount()">'+esc(t)+'</textarea><div class="help" id="waN"></div></div>'+
     '<div class="row"><button class="btn wa" onclick="waOpen()">'+WA_IC+'Open WhatsApp</button><button class="btn ghost" onclick="waCopy()">Copy message</button></div>',null,null); waCount();
 }
