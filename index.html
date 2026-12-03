@@ -286,6 +286,56 @@ nav a.more{display:none}
 .sheet a small{display:block;font-weight:500;font-size:12.5px;color:var(--mute)}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}
 
+/* ---- v1.4: questionnaire results ---- */
+.pbar{height:8px;background:#eef0f7;border-radius:8px;overflow:hidden;margin:6px 0 14px}
+.pbar i{display:block;height:100%;background:linear-gradient(90deg,var(--flame),var(--gold));border-radius:8px}
+.filters select{width:auto;min-width:170px}
+.qres .qhead{font-weight:700;font-size:16px;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
+.qres .qn{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:8px;background:var(--flame-soft);color:var(--flame);font-size:12px;font-weight:800;padding:0 6px;flex:none}
+.pie{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+.pie .pt{font:800 24px Inter,sans-serif;fill:var(--ink)}.pie .ps{font-size:11px;fill:var(--mute)}
+.legend{display:grid;gap:7px;min-width:210px;flex:1}
+.legend div{display:grid;grid-template-columns:12px 1fr auto 44px;gap:8px;align-items:center;font-size:14px}
+.legend i,.glegend i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.legend em,.minibar em{font-style:normal;color:var(--mute);font-size:12px;font-weight:600}
+.legend em{text-align:right}
+.glegend{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;margin-bottom:10px}.glegend span{display:inline-flex;gap:6px;align-items:center}
+.srow{display:grid;grid-template-columns:minmax(130px,30%) 1fr;gap:12px;align-items:center;margin-bottom:10px}
+.srow small{display:block;color:var(--mute);font-size:12px}
+.sbar{display:flex;height:26px;border-radius:8px;overflow:hidden;background:#eef0f7}
+.sbar i{display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:#1d1a1c;font-style:normal}
+.nstats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.nstats div{background:#f6f7fc;border-radius:12px;padding:10px;text-align:center}
+.nstats b{display:block;font:800 22px Inter,sans-serif}.nstats span{font-size:12px;color:var(--mute)}
+.ans{border-left:3px solid var(--flame-line);padding:6px 0 6px 12px;margin:8px 0;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.ans small{display:block;color:var(--mute);font-size:12px;margin-top:3px;white-space:normal}
+.ans mark{background:#fff1b8;padding:0 2px;border-radius:3px}
+.wchips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.wchip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;font-size:12.5px;color:var(--ink)}
+.wchip b{color:var(--mute);font-weight:700;margin-left:3px}.wchip.on{border-color:var(--flame);background:var(--flame-soft);color:var(--flame)}
+.kp{list-style:none;padding:0;display:grid;gap:9px;font-size:14.5px}
+.days{display:flex;gap:6px;align-items:flex-end;min-height:110px;overflow-x:auto;padding-top:6px}
+.days div{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:36px;font-size:11px;color:var(--mute)}
+.days b{color:var(--ink);font-size:12px}.days i{width:22px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#a78bfa,#f472b6)}
+.qjump{margin:0 0 6px}.qjump select{max-width:560px}
+.navq{display:flex;gap:10px;align-items:center;padding:12px 14px}.navq select{flex:1;min-width:0}.navq .btn{padding:9px 16px;font-size:16px}
+.navq .btn:disabled{opacity:.35;cursor:default}
+.gans{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);max-width:440px}
+.pgroup{padding:12px 0;border-top:1px solid #f0f1f7}
+.tabs .ts{display:none}
+.pc{display:inline-block;min-width:48px;padding:2px 6px;border-radius:6px;background:linear-gradient(90deg,var(--flame-soft) var(--p),transparent var(--p));font-weight:600}
+details>summary.link{cursor:pointer;display:inline-block;margin:6px 0}
+@media(max-width:700px){
+  .nstats{grid-template-columns:repeat(3,1fr)}
+  .srow{grid-template-columns:1fr;gap:4px}
+  .filters select{flex:1 1 140px;min-width:0}
+  .navq{padding:10px}.navq .btn{padding:10px 14px}
+  .pie{justify-content:center}
+  .tabs .tl{display:none}.tabs .ts{display:inline}
+  .tabs button{padding:10px 7px;font-size:14px}
+}
+@media print{ .qres{break-inside:avoid} .filters,.navq{display:none!important} }
+
 /* ---- responsive ---- */
 @media(min-width:901px){
   .side nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
@@ -404,7 +454,7 @@ nav a.more{display:none}
 
 <script>
 /* ===== Hosted version (built by build_hosted.py). Only edit API_URL below. ===== */
-var API_URL = 'https://script.google.com/macros/s/AKfycbxzT0d_ZulZzmy8cKmG1iv5Yr_L7OU8l3ESIdIGXlG8EAvytOUFAV3acYq55irdx9UqRQ/exec';  // Apps Script web app link ending in /exec
+var API_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';  // Apps Script web app link ending in /exec
 var PUBLIC_QID = (function(){ try { return new URLSearchParams(location.search).get('q') || ''; } catch(e) { return ''; } })();
 var BOOT = (function(){ try { return JSON.parse(localStorage.getItem('auditBrand')) || {}; } catch(e) { return {}; } })();
 var LOGO = BOOT._logo === undefined ? 'logo.svg' : BOOT._logo;
@@ -460,7 +510,7 @@ function call(action,payload){
   function done(){ busy(false); if(b) b.classList.remove('is-busy'); }
   return new Promise(function(res,rej){
     google.script.run.withSuccessHandler(function(r){ done();
-        if(r&&r.ok){ if(/^(save|update|delete|submit|reset)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
+        if(r&&r.ok){ if(/^(save|update|delete|submit|reset|load|add)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
       .withFailureHandler(function(e){ done(); rej(e); }).api(action,payload||{},AUTH);
   });
 }
@@ -948,19 +998,11 @@ function insTab(btn,s){
       '<div class="card"><h3>Sessions by year</h3><div class="sub">Meetings logged per year</div>'+bars(d.sessions.byYear,'sessions')+'</div></div>';
   }
   if(s==='Questionnaires'){
-    h=d.questionnaires.map(function(q){
-      return '<div class="card"><div class="chead"><div><h3>'+esc(q.Title)+'</h3><div class="sub" style="margin:0">'+q.responses+' responses from '+q.audience+' people in the audience</div></div><span class="ktag'+(q.Mode==='Anonymous'?' anon':'')+'">'+esc(q.Mode)+'</span></div>'+
-        (q.pending.length?'<details style="margin:8px 0 4px"><summary class="link" style="cursor:pointer;display:inline">'+q.pending.length+' not yet responded</summary><p style="font-size:14px;margin-top:8px;color:var(--ink2)">'+q.pending.map(esc).join(', ')+'</p></details>':'')+
-        (Object.keys(q.byRole).length?'<p class="muted" style="margin:6px 0 4px">By role: '+Object.keys(q.byRole).map(function(k){return esc(k)+' <b>'+q.byRole[k]+'</b>';}).join(' · ')+'</p>':'')+
-        q.summary.map(function(x){
-          var b='<div style="border-top:1px solid #f0f1f7;padding:14px 0 4px"><b>'+esc(x.Question)+'</b><div class="muted" style="margin-bottom:8px">'+x.answered+' answers</div>';
-          if(x.counts) b+=bars(x.counts,'count');
-          if(x.number) b+='<div class="row"><span class="tag">Total <b>'+num(x.number.sum)+'</b></span><span class="tag">Average <b>'+x.number.avg+'</b></span><span class="tag">'+x.number.n+' answers</span></div>';
-          if(x.grid) b+=rt([['','ttl']].concat(x.columns.map(function(cn){ return [cn]; })), Object.keys(x.grid).map(function(r){ return ['<b>'+esc(r)+'</b>'].concat(x.columns.map(function(cn){ return x.grid[r][cn]||0; })); }));
-          if(x.texts) b+='<details><summary class="link" style="cursor:pointer;display:inline">Read answers</summary>'+x.texts.map(function(a){ return '<p style="font-size:14px;border-left:3px solid var(--flame-line);padding:4px 0 4px 10px;margin:8px 0">'+esc(a.a)+(a.who?'<br><span class="muted">'+esc(a.who)+'</span>':'')+'</p>'; }).join('')+'</details>';
-          return b+'</div>';
-        }).join('')+(q.summary.length?'':'<p class="empty">No answers yet.</p>')+'</div>';
-    }).join('')||'<div class="card"><div class="empty">No questionnaires yet.</div></div>';
+    h='<p class="muted" style="margin-bottom:12px">Open a questionnaire to see its answers the way Google Forms shows them: Summary, Question by question, each Individual response, and who has not answered yet. Filter by role and subgroup.</p><div class="qgrid">'+
+      d.questionnaires.map(function(q){ var p=q.audience?Math.min(100,Math.round(q.responses/q.audience*100)):0;
+        return '<div class="qc"><div class="row" style="justify-content:space-between"><span class="ktag'+(q.Mode==='Anonymous'?' anon':'')+'">'+esc(q.Mode)+'</span><span class="status '+(q.Open==='Y'?'st-ok':'')+'">'+(q.Open==='Y'?'● Open':'Closed')+'</span></div>'+
+          '<div class="qt">'+esc(q.Title)+'</div><div class="pbar" style="margin:2px 0"><i style="width:'+p+'%"></i></div><div class="muted"><b>'+q.responses+'</b> response'+(q.responses===1?'':'s')+' · '+q.audience+' expected · '+q.pending.length+' not answered</div>'+
+          '<div class="foot"><button class="btn ghost sm" onclick="openResults(\''+q.QID+'\',\'pending\')">Not answered</button><button class="btn sm" onclick="openResults(\''+q.QID+'\')">Open results →</button></div></div>'; }).join('')+'</div>';
   }
   if(s==='Content'){
     var tbl=function(rows,label){ return '<div class="card"><h3>'+label+'</h3><div class="sub">Totals and averages per group</div>'+
@@ -974,6 +1016,300 @@ function insTab(btn,s){
       '<div class="sec">Overdue</div>'+(t.overdue.length?'<div class="tasklist">'+t.overdue.map(taskRow).join('')+'</div>':'<div class="card"><div class="empty">Nothing overdue. 🎉</div></div>');
   }
   $('insBody').innerHTML=h;
+}
+
+/* ---------- questionnaire results, like Google Forms (v1.4) ---------- */
+var RS={qid:null,tab:'summary',role:'',sub:'',cmp:'',qi:0,ri:0,find:'',more:{}};
+var RCOL=['#a78bfa','#34d399','#f472b6','#60a5fa','#fbbf24','#fb7185','#22d3ee','#c084fc','#4ade80','#f97316'];
+var STOP=' the and for that this with you are was were have has had not but our their they them his her its from what when which who will would can could should about into your there been more most some such than then very just also only other over any each because while where how all one two out get got does did doing done being much many make made use used using like well know need help people jegrun subgroup them those these really thing things want able even still lot les des une pour que qui est pas dans sur avec nous vous ';
+var ROLE_ORDER=['Lead','Coordinator','Member','Team','Admin'];
+function trimS(s){ return String(s).trim(); }
+function pct(n,d){ return d?Math.round(n/d*100):0; }
+function short(q){ q=String(q); return q.length>64?q.slice(0,61)+'…':q; }
+function splitAns(v){ return String(v||'').split('; ').map(trimS).filter(String); }
+function optsOf(x){ return x.Type==='grid'?[]:String(x.Options||'').split(';').map(trimS).filter(String); }
+function gridParts(x){ var p=String(x.Options||'').split('|'); return {rows:p[0].split(';').map(trimS).filter(String),cols:(p[1]||'').split(';').map(trimS).filter(String)}; }
+function countList(arr,order){ var m={}; arr.forEach(function(a){ m[a]=(m[a]||0)+1; });
+  var keys=(order||[]).filter(function(k){ return m[k]; }); Object.keys(m).forEach(function(k){ if(keys.indexOf(k)<0) keys.push(k); });
+  return keys.map(function(k){ return {key:k,count:m[k]}; }); }
+
+function openResults(qid,tab){
+  if(RS.qid!==qid) RS={qid:qid,tab:tab||'summary',role:'',sub:'',cmp:'',qi:0,ri:0,find:'',more:{}}; else if(tab) RS.tab=tab;
+  VIEW='insights'; VIEWSEQ++; closeModal(); buildNav(); topbar(); show('<div class="loading">Loading the answers…</div>');
+  view([['qAnalysis',{QID:qid}]],function(r){ CACHE.qa=r[0]; resultsRender(); });
+}
+function rsSet(k,v){ RS[k]=v; if(k!=='ri'&&k!=='qi'&&k!=='tab') RS.more={}; if(k==='role'||k==='sub') RS.ri=0; SOFT=true; try{ resultsRender(); } finally { SOFT=false; } }
+function subQ(d){ return d.questions.filter(function(x){ return x.Type==='checkboxes'&&/subgroup/i.test(x.Question); })[0]; }
+function rsFiltered(d){
+  var sq=subQ(d);
+  return d.responses.filter(function(r){
+    if(RS.role && r.role!==RS.role) return false;
+    if(RS.sub && !(r.subgroup===RS.sub || (sq && splitAns(r.a[sq.QuestionID]).indexOf(RS.sub)>=0))) return false;
+    return true; });
+}
+function rsPeople(d){ return d.people.filter(function(p){ return (!RS.role||p.role===RS.role)&&(!RS.sub||p.subgroup===RS.sub); }); }
+function rsGroups(d,rows){
+  if(RS.cmp==='role'){ var m={}; rows.forEach(function(r){ var k=r.role||'(anonymous)'; (m[k]=m[k]||[]).push(r); }); return m; }
+  if(RS.cmp==='sub'){ var sq=subQ(d), m2={}; rows.forEach(function(r){ var ks=sq?splitAns(r.a[sq.QuestionID]):[]; if(!ks.length) ks=[r.subgroup||'(no subgroup)']; ks.forEach(function(k){ (m2[k]=m2[k]||[]).push(r); }); }); return m2; }
+  return null;
+}
+function sawQ(x,r){ var a=String(x.ShowForRoles||'All'); return a==='All'||!r.role||a.split(',').map(trimS).indexOf(r.role)>=0; }
+function qStats(x,rows){
+  var seen=rows.filter(function(r){ return sawQ(x,r); });
+  var vals=seen.map(function(r){ return {r:r,v:r.a[x.QuestionID]||''}; }).filter(function(o){ return o.v!==''; });
+  var o={seen:seen.length,answered:vals.length,vals:vals}, opts=optsOf(x);
+  if(x.Type==='choice'||x.Type==='dropdown') o.counts=countList(vals.map(function(v){ return v.v; }),opts);
+  else if(x.Type==='checkboxes'){ var all=[], others=[];
+    vals.forEach(function(v){ splitAns(v.v).forEach(function(p){ if(p.indexOf('Other:')===0){ all.push('Other'); others.push({r:v.r,v:p.slice(6).trim()}); } else all.push(p); }); });
+    o.counts=countList(all,opts); o.others=others; }
+  else if(x.Type==='grid'){ var gp=gridParts(x), g={}; gp.rows.forEach(function(rw){ g[rw]={}; });
+    vals.forEach(function(v){ splitAns(v.v).forEach(function(p){ var i=p.indexOf(': '); if(i<0) return; var rw=p.slice(0,i), c=p.slice(i+2); g[rw]=g[rw]||{}; g[rw][c]=(g[rw][c]||0)+1; }); });
+    o.grid=g; o.cols=gp.cols; o.rowsG=Object.keys(g); o.avg={}; o.n={};
+    o.rowsG.forEach(function(rw){ var n=0,t=0; gp.cols.forEach(function(c,ci){ var k=g[rw][c]||0; n+=k; t+=k*(ci+1); }); o.avg[rw]=n?Math.round(t/n*10)/10:null; o.n[rw]=n; }); }
+  else if(x.Type==='number'){ var ns=vals.map(function(v){ return Number(v.v); }).filter(function(n){ return !isNaN(n); }), sum=ns.reduce(function(a,b){ return a+b; },0);
+    o.num={n:ns.length,sum:sum,avg:ns.length?Math.round(sum/ns.length*10)/10:0,min:ns.length?Math.min.apply(null,ns):0,max:ns.length?Math.max.apply(null,ns):0}; }
+  else o.text=true;
+  return o;
+}
+
+/* charts */
+function donut(items,total){
+  var C=2*Math.PI*52, acc=0;
+  var segs=items.map(function(it,i){ var len=total?it.count/total*C:0;
+    var s='<circle r="52" cx="70" cy="70" fill="none" stroke="'+RCOL[i%RCOL.length]+'" stroke-width="26" stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-acc).toFixed(2)+'" transform="rotate(-90 70 70)"/>'; acc+=len; return s; }).join('');
+  return '<div class="pie"><svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Pie chart of the answers"><circle r="52" cx="70" cy="70" fill="none" stroke="#eef0f7" stroke-width="26"/>'+segs+
+    '<text x="70" y="70" text-anchor="middle" class="pt">'+total+'</text><text x="70" y="88" text-anchor="middle" class="ps">answers</text></svg>'+
+    '<div class="legend">'+items.map(function(it,i){ return '<div><i style="background:'+RCOL[i%RCOL.length]+'"></i><span>'+esc(it.key)+'</span><b>'+it.count+'</b><em>'+pct(it.count,total)+'%</em></div>'; }).join('')+'</div></div>';
+}
+function hbars(items,base){
+  var mx=Math.max.apply(null,items.map(function(i){ return i.count; }).concat([1]));
+  return items.map(function(it,i){ var c=RCOL[i%RCOL.length];
+    return '<div class="minibar"><span>'+esc(it.key)+'</span><div class="b"><i style="width:'+(it.count/mx*100)+'%;background:linear-gradient(90deg,'+c+','+c+'aa)"></i></div><span class="n">'+it.count+' <em>'+pct(it.count,base)+'%</em></span></div>'; }).join('')||'<p class="empty">No answers yet.</p>';
+}
+function gradeCols(n){ return n<=2?['#f87171','#34d399']:n===3?['#f87171','#fbbf24','#34d399']:n===4?['#f87171','#fbbf24','#93c5fd','#34d399']:['#f87171','#fbbf24','#93c5fd','#34d399','#059669'].concat(RCOL).slice(0,n); }
+function gridChart(o){
+  var gc=gradeCols(o.cols.length);
+  return '<div class="glegend">'+o.cols.map(function(c,i){ return '<span><i style="background:'+gc[i]+'"></i>'+esc(c)+'</span>'; }).join('')+'</div>'+
+    o.rowsG.map(function(rw){ var n=o.n[rw]||0;
+      return '<div class="srow"><div><b>'+esc(rw)+'</b><small>'+(o.avg[rw]!==null?'Average '+o.avg[rw]+' of '+o.cols.length:'No answers')+' · '+n+' answer'+(n===1?'':'s')+'</small></div><div class="sbar">'+
+        o.cols.map(function(c,i){ var k=o.grid[rw][c]||0; return k?'<i style="width:'+(k/n*100)+'%;background:'+gc[i]+'" title="'+esc(c)+': '+k+'">'+(k/n>=0.12?k:'')+'</i>':''; }).join('')+'</div></div>'; }).join('');
+}
+function words(vals){
+  var m={};
+  vals.forEach(function(o){ var seen={};
+    String(o.v).toLowerCase().replace(/[^a-zÀ-ɏ0-9' ]+/g,' ').split(/\s+/).forEach(function(w){
+      w=w.replace(/^'+|'+$/g,''); if(w.length<4||STOP.indexOf(' '+w+' ')>=0||seen[w]||/^\d+$/.test(w)) return; seen[w]=1; m[w]=(m[w]||0)+1; }); });
+  return Object.keys(m).map(function(k){ return {w:k,n:m[k]}; }).filter(function(x){ return x.n>1; }).sort(function(a,b){ return b.n-a.n||a.w.localeCompare(b.w); }).slice(0,14);
+}
+function hl(v,f){ var e=esc(v); if(!f) return e; var fe=esc(f).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); return e.replace(new RegExp('('+fe+')','gi'),'<mark>$1</mark>'); }
+function who(r){ return r.name?'<small>'+esc(r.name)+' · '+esc(ROLE_ONE[r.role]||r.role)+(r.subgroup?' · '+esc(r.subgroup):'')+'</small>':''; }
+function textList(vals,key,limit){
+  var f=RS.find||'', list=f?vals.filter(function(o){ return String(o.v).toLowerCase().indexOf(f)>=0; }):vals;
+  var shown=RS.more[key]||limit, wd=words(vals), h='';
+  if(wd.length) h+='<div class="wchips">'+wd.map(function(w){ var on=f===w.w; return '<button class="wchip'+(on?' on':'')+'" onclick="rsSet(\'find\',\''+(on?'':w.w.replace(/'/g,''))+'\')">'+esc(w.w)+'<b>'+w.n+'</b></button>'; }).join('')+'</div>';
+  if(f) h+='<div class="muted" style="margin:4px 0">'+list.length+' of '+vals.length+' answers contain “'+esc(f)+'” · <button class="link" onclick="rsSet(\'find\',\'\')">clear</button></div>';
+  h+=list.slice(0,shown).map(function(o){ return '<div class="ans">'+hl(o.v,f)+who(o.r)+'</div>'; }).join('')||'<p class="empty">No answers'+(f?' match.':' yet.')+'</p>';
+  if(list.length>shown) h+='<button class="btn ghost sm" onclick="RS.more[\''+key+'\']='+(shown+limit)+';SOFT=true;resultsRender();SOFT=false">Show more ('+(list.length-shown)+' more)</button>';
+  return h;
+}
+function everyAnswer(o){ if(!o.vals.length) return '';
+  return '<details open><summary class="link">Every answer ('+o.vals.length+')</summary>'+o.vals.map(function(v){ return '<div class="ans">'+esc(v.v)+who(v.r)+'</div>'; }).join('')+'</details>'; }
+function grpKeys(grp){ var k=Object.keys(grp); return RS.cmp==='role'?k.sort(function(a,b){ return (ROLE_ORDER.indexOf(a)+99)%99-(ROLE_ORDER.indexOf(b)+99)%99; }):k.sort(); }
+function cmpLabel(){ return RS.cmp==='role'?'Role':'Subgroup'; }
+function grpLabel(k){ return RS.cmp==='role'?(ROLE_PL[k]||k):k; }
+function compareTable(x,grp){
+  var keys=grpKeys(grp), st={}; keys.forEach(function(k){ st[k]=qStats(x,grp[k]); });
+  if(x.Type==='grid'){ var gp=gridParts(x);
+    return rt([[cmpLabel(),'ttl'],['Answers']].concat(gp.rows.map(function(r){ return [r]; })), keys.map(function(k){
+      return ['<b>'+esc(grpLabel(k))+'</b>',st[k].answered].concat(gp.rows.map(function(r){ var a=st[k].avg&&st[k].avg[r]; return a===null||a===undefined?'':a+' / '+gp.cols.length; })); }))+
+      '<p class="muted">Average rating per group (higher is better).</p>'; }
+  if(x.Type==='number') return rt([[cmpLabel(),'ttl'],['Answers'],['Total'],['Average']], keys.map(function(k){ var n=st[k].num; return ['<b>'+esc(grpLabel(k))+'</b>',n.n,num(n.sum),n.avg]; }));
+  var all=qStats(x,[].concat.apply([],keys.map(function(k){ return grp[k]; }))).counts.map(function(c){ return c.key; });
+  return rt([[cmpLabel(),'ttl'],['Answers']].concat(all.map(function(o){ return [o]; })), keys.map(function(k){ var m={}; (st[k].counts||[]).forEach(function(c){ m[c.key]=c.count; });
+      return ['<b>'+esc(grpLabel(k))+'</b>',st[k].answered].concat(all.map(function(o){ var p=pct(m[o]||0,st[k].answered); return st[k].answered?'<span class="pc" style="--p:'+p+'%">'+p+'%</span>':''; })); }))+
+    '<p class="muted">Percent of each group’s answers'+(x.Type==='checkboxes'?' (people could tick more than one)':'')+'.</p>';
+}
+function qCard(x,i,rows,full){
+  var o=qStats(x,rows), grp=rsGroups(CACHE.qa,rows), roleQ=String(x.ShowForRoles||'All')!=='All';
+  var h='<div class="card qres" id="qr'+i+'"><div class="chead"><div class="grow"><div class="qhead"><span class="qn">'+(i+1)+'</span><span>'+esc(x.Question)+'</span></div>'+
+    '<div class="sub" style="margin:6px 0 0">'+o.answered+' answer'+(o.answered===1?'':'s')+(roleQ||o.seen!==o.answered?' of '+o.seen+' who saw it':'')+
+    (roleQ?' · <span class="rtag" style="margin:0">For '+esc(rolesLabel(x.ShowForRoles))+'</span>':'')+(x.Hidden?' · <span class="tag">hidden question</span>':'')+'</div></div>'+
+    (CACHE.qa.canEdit?'<button class="btn ghost sm no-print" onclick="findingFrom('+i+')">+ Finding</button>':'')+'</div>';
+  if(grp && !o.text) h+=compareTable(x,grp);
+  else if(o.counts) h+=!o.counts.length?'<p class="empty">No answers yet.</p>':x.Type==='checkboxes'?hbars(o.counts,o.answered)+'<p class="muted">% of the '+o.answered+' people who answered; people could tick more than one.</p>'+
+      (o.others.length?'<details><summary class="link">'+o.others.length+' “Other” answer'+(o.others.length===1?'':'s')+'</summary>'+o.others.map(function(v){ return '<div class="ans">'+esc(v.v)+who(v.r)+'</div>'; }).join('')+'</details>':''):donut(o.counts,o.answered);
+  else if(o.grid) h+=o.answered?gridChart(o):'<p class="empty">No answers yet.</p>';
+  else if(o.num) h+=o.num.n?'<div class="nstats">'+[['Total',num(o.num.sum)],['Average',o.num.avg],['Lowest',num(o.num.min)],['Highest',num(o.num.max)],['Answers',o.num.n]].map(function(t){ return '<div><b>'+t[1]+'</b><span>'+t[0]+'</span></div>'; }).join('')+'</div>':'<p class="empty">No answers yet.</p>';
+  if(o.text){ if(grp) h+='<div class="row" style="gap:6px;margin-bottom:8px">'+grpKeys(grp).map(function(k){ return '<span class="tag">'+esc(grpLabel(k))+': <b>'+qStats(x,grp[k]).answered+'</b></span>'; }).join('')+'</div>';
+    h+=textList(o.vals,'q'+i,full?50:5); }
+  else if(full) h+=everyAnswer(o);
+  return h+'</div>';
+}
+
+/* key points and per-day */
+function keyPoints(d,rows){
+  var pts=[], exp=rsPeople(d), doneN=exp.filter(function(p){ return p.done; }).length;
+  if(exp.length) pts.push('📬 <b>'+doneN+' of '+exp.length+'</b> people expected have answered ('+pct(doneN,exp.length)+'%).');
+  var by={}; exp.forEach(function(p){ var k=p.subgroup||'No subgroup'; by[k]=by[k]||{n:0,d:0}; by[k].n++; if(p.done) by[k].d++; });
+  var low=Object.keys(by).filter(function(k){ return by[k].n>=2&&by[k].d<by[k].n; }).sort(function(a,b){ return by[a].d/by[a].n-by[b].d/by[b].n; })[0];
+  if(low) pts.push('⏳ Lowest response: <b>'+esc(low)+'</b> ('+by[low].d+' of '+by[low].n+').');
+  d.questions.forEach(function(x){ var o=qStats(x,rows); if(o.answered<2) return;
+    if((x.Type==='choice'||x.Type==='dropdown')&&o.counts.length){ var t=o.counts.slice().sort(function(a,b){ return b.count-a.count; })[0];
+      pts.push('🔹 “'+esc(short(x.Question))+'” Most said <b>'+esc(t.key)+'</b> ('+pct(t.count,o.answered)+'%).'); }
+    if(x.Type==='checkboxes'&&o.counts.length&&!/subgroup/i.test(x.Question)){ var t2=o.counts.slice().sort(function(a,b){ return b.count-a.count; })[0];
+      pts.push('🔹 “'+esc(short(x.Question))+'” Top answer <b>'+esc(t2.key)+'</b> ('+pct(t2.count,o.answered)+'% of '+o.answered+').'); }
+    if(x.Type==='grid'){ var rs=o.rowsG.filter(function(r){ return o.avg[r]!==null; }).sort(function(a,b){ return o.avg[a]-o.avg[b]; });
+      if(rs.length>1) pts.push('⚠️ Weakest rated: <b>'+esc(rs[0])+'</b> (average '+o.avg[rs[0]]+' of '+o.cols.length+'). Strongest: <b>'+esc(rs[rs.length-1])+'</b> ('+o.avg[rs[rs.length-1]]+').'); }
+  });
+  var tv=[]; d.questions.forEach(function(x){ if(x.Type==='paragraph'||x.Type==='short') tv=tv.concat(qStats(x,rows).vals); });
+  var wd=words(tv).slice(0,6); if(wd.length) pts.push('💬 Words used most in written answers: '+wd.map(function(w){ return '<b>'+esc(w.w)+'</b> ('+w.n+')'; }).join(', ')+'.');
+  CACHE.kp=pts; return pts.slice(0,9);
+}
+function perDay(rows){
+  var m={}; rows.forEach(function(r){ var k=String(r.submitted).slice(0,10); if(k) m[k]=(m[k]||0)+1; });
+  var ks=Object.keys(m).sort(); if(!ks.length) return '<p class="empty">No answers yet.</p>';
+  var mx=Math.max.apply(null,ks.map(function(k){ return m[k]; }));
+  return '<div class="days">'+ks.slice(-21).map(function(k){ return '<div title="'+esc(fmtDate(k))+': '+m[k]+'"><b>'+m[k]+'</b><i style="height:'+(m[k]/mx*70+4)+'px"></i><span>'+esc(fmtDate(k).split(' ').slice(0,2).join(' '))+'</span></div>'; }).join('')+'</div>';
+}
+
+/* the page */
+function resultsRender(){
+  var d=CACHE.qa; if(!d) return;
+  var rows=rsFiltered(d), anon=d.q.Mode==='Anonymous', roles=[], subs=[];
+  d.people.concat(d.responses).forEach(function(p){ if(p.role&&roles.indexOf(p.role)<0) roles.push(p.role); if(p.subgroup&&subs.indexOf(p.subgroup)<0) subs.push(p.subgroup); });
+  (ME.lists.Subgroups||[]).forEach(function(s){ if(subs.indexOf(s)<0) subs.push(s); }); subs.sort();
+  roles.sort(function(a,b){ return ROLE_ORDER.indexOf(a)-ROLE_ORDER.indexOf(b); });
+  var exp=rsPeople(d), doneN=exp.filter(function(p){ return p.done; }).length, pend=exp.length-doneN;
+  var tabs=[['summary','Summary'],['question','Question'],['individual','Individual'],['pending','<span class="tl">Not answered</span><span class="ts">Pending</span>'+(pend?' ('+pend+')':'')]];
+  var h='<button class="btn ghost sm no-print" onclick="CACHE.insTab=\'Questionnaires\';go(\'insights\')" style="margin-bottom:14px">← All questionnaires</button>'+
+    '<div class="headrow"><div class="pagehead"><div class="eye2">Results · '+esc(d.q.QID)+' · '+esc(d.q.Mode)+' · '+(d.q.Open==='Y'?'Open':'Closed')+'</div><h2>'+esc(d.q.Title)+'</h2>'+
+    '<p><b>'+rows.length+'</b> response'+(rows.length===1?'':'s')+(RS.role||RS.sub?' match the filters (of '+d.responses.length+')':'')+(exp.length?' · '+doneN+' of '+exp.length+' expected have answered':'')+' · updated '+esc(d.generated)+'</p></div>'+
+    '<div class="row no-print">'+(d.canEdit?'<button class="btn ghost sm" onclick="exportQ()">Export to Sheet</button>':'')+(d.canEdit&&impactSource(d)?'<button class="btn ghost sm" onclick="impactFrom()">Add figures to Impact</button>':'')+
+    '<button class="btn ghost sm" onclick="window.print()">Print / PDF</button></div></div>'+
+    (exp.length?'<div class="pbar" title="'+pct(doneN,exp.length)+'% answered"><i style="width:'+pct(doneN,exp.length)+'%"></i></div>':'')+
+    '<div class="tabs no-print">'+tabs.map(function(t){ return '<button class="'+(RS.tab===t[0]?'on':'')+'" onclick="rsSet(\'tab\',\''+t[0]+'\')">'+t[1]+'</button>'; }).join('')+'</div>'+
+    '<div class="tools filters no-print">'+(anon?'<span class="muted">Anonymous: role and subgroup are not recorded, so there are no filters.</span>':
+      '<select onchange="rsSet(\'role\',this.value)" aria-label="Filter by role"><option value="">All roles</option>'+roles.map(function(r){ return '<option value="'+esc(r)+'"'+(RS.role===r?' selected':'')+'>'+esc(ROLE_PL[r]||r)+'</option>'; }).join('')+'</select>'+
+      '<select onchange="rsSet(\'sub\',this.value)" aria-label="Filter by subgroup"><option value="">All subgroups</option>'+subs.map(function(s){ return '<option'+(RS.sub===s?' selected':'')+'>'+esc(s)+'</option>'; }).join('')+'</select>'+
+      (RS.tab==='summary'?'<select onchange="rsSet(\'cmp\',this.value)" aria-label="Compare groups"><option value="">No comparison</option><option value="role"'+(RS.cmp==='role'?' selected':'')+'>Compare by role</option><option value="sub"'+(RS.cmp==='sub'?' selected':'')+'>Compare by subgroup</option></select>':''))+
+    (RS.tab==='summary'||RS.tab==='question'?'<input type="search" placeholder="Search written answers" value="'+esc(RS.find)+'" onchange="rsSet(\'find\',this.value.trim().toLowerCase())" style="flex:1 1 180px;width:auto" aria-label="Search written answers">':'')+
+    (RS.role||RS.sub||RS.cmp||RS.find?'<button class="link" onclick="RS.role=\'\';RS.sub=\'\';RS.cmp=\'\';rsSet(\'find\',\'\')">Clear filters</button>':'')+'</div>';
+  if(RS.tab==='summary') h+=rsSummary(d,rows);
+  else if(RS.tab==='question') h+=rsQuestion(d,rows);
+  else if(RS.tab==='individual') h+=rsIndividual(d,rows,anon);
+  else h+=rsPending(d,exp);
+  show(h);
+}
+function rsSummary(d,rows){
+  if(!rows.length) return '<div class="card"><div class="empty">No responses '+(d.responses.length?'match these filters.':'yet. Answers appear here as soon as people submit.')+'</div></div>';
+  var kp=keyPoints(d,rows), sec=null;
+  var h='<div class="dgrid"><div class="card"><div class="chead"><div><h3>Key points</h3><div class="sub" style="margin:0">Worked out from the answers shown (filters apply)</div></div>'+
+    (d.canEdit&&kp.length?'<button class="btn ghost sm no-print" onclick="findingFromPoints()">+ Finding</button>':'')+'</div>'+(kp.length?'<ul class="kp">'+kp.map(function(p){ return '<li>'+p+'</li>'; }).join('')+'</ul>':'<p class="empty">Not enough answers yet.</p>')+'</div>'+
+    '<div class="card"><h3>Responses per day</h3><div class="sub">When people answered</div>'+perDay(rows)+'</div></div>';
+  h+='<div class="qjump no-print"><select onchange="var e=document.getElementById(this.value); if(e) e.scrollIntoView({behavior:\'smooth\',block:\'start\'})" aria-label="Jump to a question"><option value="">Jump to a question…</option>'+
+    d.questions.map(function(x,i){ return '<option value="qr'+i+'">'+(i+1)+'. '+esc(short(x.Question))+'</option>'; }).join('')+'</select></div>';
+  d.questions.forEach(function(x,i){
+    if(x.Section&&x.Section!==sec){ sec=x.Section; h+='<div class="secbar" style="margin:22px 0 12px"><span>'+esc(sec)+'</span><span class="secfor">'+esc(rolesLabel(x.ShowForRoles))+'</span></div>'; }
+    h+=qCard(x,i,rows,false); });
+  return h;
+}
+function rsQuestion(d,rows){
+  var i=Math.max(0,Math.min(RS.qi,d.questions.length-1)), x=d.questions[i];
+  if(!x) return '<div class="card"><div class="empty">No questions.</div></div>';
+  return '<div class="navq card no-print"><button class="btn ghost" '+(i<=0?'disabled':'')+' onclick="rsSet(\'qi\','+(i-1)+')" aria-label="Previous question">◀</button>'+
+    '<select onchange="rsSet(\'qi\',+this.value)" aria-label="Choose a question">'+d.questions.map(function(q,k){ return '<option value="'+k+'"'+(k===i?' selected':'')+'>'+(k+1)+'. '+esc(short(q.Question))+'</option>'; }).join('')+'</select>'+
+    '<button class="btn ghost" '+(i>=d.questions.length-1?'disabled':'')+' onclick="rsSet(\'qi\','+(i+1)+')" aria-label="Next question">▶</button></div>'+
+    (x.Section?'<div class="eye2" style="margin:6px 0">'+esc(x.Section)+'</div>':'')+qCard(x,i,rows,true);
+}
+function rsIndividual(d,rows,anon){
+  if(!rows.length) return '<div class="card"><div class="empty">No responses to show.</div></div>';
+  var i=Math.max(0,Math.min(RS.ri,rows.length-1)), r=rows[i], sec=null, nm=function(x){ return anon||!x.name?'Anonymous response':x.name; };
+  var h='<div class="navq card no-print"><button class="btn ghost" '+(i<=0?'disabled':'')+' onclick="rsSet(\'ri\','+(i-1)+')" aria-label="Previous response">◀</button>'+
+    '<select onchange="rsSet(\'ri\',+this.value)" aria-label="Choose a response">'+rows.map(function(x,k){ return '<option value="'+k+'"'+(k===i?' selected':'')+'>'+(k+1)+' of '+rows.length+' · '+esc(nm(x))+'</option>'; }).join('')+'</select>'+
+    '<button class="btn ghost" '+(i>=rows.length-1?'disabled':'')+' onclick="rsSet(\'ri\','+(i+1)+')" aria-label="Next response">▶</button></div>';
+  h+='<div class="card formcard"><div class="eye2">Response '+(i+1)+' of '+rows.length+'</div><h3 style="font-size:22px">'+esc(nm(r))+'</h3><p class="muted" style="margin-bottom:6px">'+(r.role?esc(ROLE_ONE[r.role]||r.role)+' · ':'')+(r.subgroup?esc(r.subgroup)+' · ':'')+'Submitted '+esc(r.submitted)+'</p>';
+  d.questions.forEach(function(x,k){ if(!sawQ(x,r)) return;
+    if(x.Section&&x.Section!==sec){ sec=x.Section; h+='<div class="secbar"><span>'+esc(sec)+'</span></div>'; }
+    var v=r.a[x.QuestionID]||'', disp;
+    if(!v) disp='<span class="muted">No answer</span>';
+    else if(x.Type==='checkboxes') disp=splitAns(v).map(function(p){ return '<span class="tag" style="margin:0 4px 4px 0">'+esc(p)+'</span>'; }).join('');
+    else if(x.Type==='grid') disp=splitAns(v).map(function(p){ var j=p.indexOf(': '); return '<div class="gans"><span>'+esc(p.slice(0,j))+'</span><b>'+esc(p.slice(j+2))+'</b></div>'; }).join('');
+    else disp='<div style="white-space:pre-wrap">'+esc(v)+'</div>';
+    h+='<div class="qitem"><div class="ql" style="font-weight:600;margin-bottom:6px"><span class="qn">'+(k+1)+'</span>'+esc(x.Question)+'</div>'+disp+'</div>'; });
+  return h+'</div>';
+}
+function rsPending(d,exp){
+  var pend=exp.filter(function(p){ return !p.done; }), by={};
+  pend.forEach(function(p){ var k=p.subgroup||'No subgroup'; (by[k]=by[k]||[]).push(p); });
+  var h='<div class="card"><div class="chead"><div><h3>'+pend.length+' not answered yet</h3><div class="sub" style="margin:0">'+(exp.length-pend.length)+' of '+exp.length+' expected have answered'+
+    (d.q.PublicLink==='Y'?'. Answers through the public link are anonymous, so they are not counted here.':'.')+'</div></div>'+
+    (pend.length?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>';
+  if(!pend.length) h+='<div class="empty">Everyone expected has answered. 🙏</div>';
+  h+=Object.keys(by).sort().map(function(k){ return '<div class="pgroup"><b>'+esc(k)+'</b> <span class="muted">('+by[k].length+')</span><div class="row" style="gap:6px;margin-top:6px">'+
+    by[k].map(function(p){ return '<span class="tag">'+esc(p.name)+' · '+esc(ROLE_ONE[p.role]||p.role)+'</span>'; }).join('')+'</div></div>'; }).join('');
+  return h+'</div>';
+}
+
+/* actions from the results page */
+function remindWA(){
+  modal('Remind on WhatsApp','<div class="field"><label for="rmN">Names in the message</label><select id="rmN" onchange="remindBuild()"><option value="group">List the names, grouped by subgroup</option><option value="none">No names (general reminder)</option></select></div>'+
+    '<div class="field"><label for="waT">Message (you can edit it before sending)</label><textarea id="waT" style="min-height:240px;font-size:14px" oninput="waCount()"></textarea><div class="help" id="waN"></div></div>'+
+    '<div class="row"><button class="btn wa" onclick="waOpen()">'+WA_IC+'Open WhatsApp</button><button class="btn ghost" onclick="waCopy()">Copy message</button></div>'+
+    '<p class="muted" style="margin-top:10px">WhatsApp opens with the message ready; choose the group or person.</p>',null,null);
+  remindBuild();
+}
+function remindBuild(){
+  var d=CACHE.qa, exp=rsPeople(d), pend=exp.filter(function(p){ return !p.done; }), by={};
+  pend.forEach(function(p){ var k=p.subgroup||'No subgroup'; (by[k]=by[k]||[]).push(p.name); });
+  var t='*Reminder: '+d.q.Title+'*\n\nGrace and peace, everyone. '+(exp.length-pend.length)+' of '+exp.length+' have answered so far. Thank you to all who have! 🙏\n'+
+    (d.q.Deadline?'\nPlease answer by *'+fmtDate(d.q.Deadline)+'*. ':'\nPlease answer as soon as you can. ')+'Your answers help us serve this generation better.\n';
+  if($('rmN').value==='group'&&pend.length) t+='\n*Still waiting for:*'+Object.keys(by).sort().map(function(k){ return '\n_'+k+'_: '+by[k].join(', '); }).join('')+'\n';
+  t+='\n👉 Open the app: '+(d.url||ME.url||'')+'\nSign in with your email and access code, then tap *Questionnaires*.';
+  $('waT').value=t; waCount();
+}
+function exportQ(){
+  call('exportResponses',{QID:CACHE.qa.q.QID}).then(function(r){
+    dialog('<h3>Exported</h3><p style="color:var(--ink2);margin-top:8px">The tab <b>'+esc(r.tab)+'</b> in the Google Sheet now has '+r.rows+' response'+(r.rows===1?'':'s')+', one row per person and one column per question. Exporting again refreshes it.</p>'+
+      '<div class="acts"><button class="btn ghost" onclick="closeDialog()">Close</button><a class="btn" href="'+esc(r.url)+'" target="_blank" rel="noopener" onclick="closeDialog()">Open the tab ↗</a></div>');
+  }).catch(function(e){ uiAlert('Could not export',e.message||e); });
+}
+var FIND_AREAS=['Questionnaire answers','Engagement','Content','Platforms and data','Follow-up and discipleship','Structure and roles','Other'];
+function findingModal(rec){
+  formModal('Add to Findings',[{k:'Area',l:'Area',t:'select',o:FIND_AREAS,half:1},{k:'Rating',l:'Rating',t:'select',o:['High','Medium','Low'],blank:1,half:1},
+    {k:'Finding',l:'Finding (what the answers show)',t:'textarea',req:1},{k:'Evidence',l:'Evidence',t:'textarea'},{k:'Recommendation',l:'Recommendation',t:'textarea'},
+    {k:'Owner',l:'Owner',half:1},{k:'Deadline',l:'Deadline',t:'date',half:1}],rec,function(v){ return call('addFinding',v).then(function(id){ setTimeout(function(){ toast('Added to Findings as '+id); },50); }); },null,true);
+}
+function filtText(){ return [RS.role?ROLE_PL[RS.role]||RS.role:'',RS.sub].filter(String).join(', '); }
+function findingFrom(i){
+  var d=CACHE.qa, x=d.questions[i], o=qStats(x,rsFiltered(d)), ev;
+  if(o.counts) ev=o.counts.map(function(c){ return c.key+' '+c.count; }).join(', ');
+  else if(o.grid) ev=o.rowsG.map(function(r){ return r+' average '+(o.avg[r]===null?'n/a':o.avg[r])+' of '+o.cols.length; }).join(', ');
+  else if(o.num) ev='total '+o.num.sum+', average '+o.num.avg;
+  else ev=o.answered+' written answers'+(RS.find?', '+o.vals.filter(function(v){ return String(v.v).toLowerCase().indexOf(RS.find)>=0; }).length+' mention “'+RS.find+'”':'');
+  findingModal({Area:'Questionnaire answers',Finding:'',Evidence:d.q.QID+' “'+x.Question+'”: '+ev+' (n='+o.answered+(filtText()?'; '+filtText():'')+')'});
+}
+function findingFromPoints(){
+  var tmp=document.createElement('div'); tmp.innerHTML=(CACHE.kp||[]).join('\n');
+  findingModal({Area:'Questionnaire answers',Finding:'',Evidence:CACHE.qa.q.QID+' key points'+(filtText()?' ('+filtText()+')':'')+':\n'+tmp.textContent});
+}
+function impactSource(d){
+  var nums=d.questions.filter(function(x){ return x.Type==='number'; }); if(!nums.length) return null;
+  var r=d.responses.filter(function(r){ return r.role==='Lead'&&nums.some(function(x){ return r.a[x.QuestionID]; }); }).pop();
+  return r?{r:r,nums:nums}:null;
+}
+function impactFrom(){
+  var s=impactSource(CACHE.qa); if(!s) return;
+  var map={'Reached':/reached/i,'Engaged (2+ times)':/two or more|engaged/i,'Decisions':/decision/i,'FollowedUp':/followed up|follow-up/i,'Discipled':/discipled/i};
+  var rec={Activity:'Whole JEGRUN (main coordinator’s estimate)',Source:CACHE.qa.q.QID+' '+CACHE.qa.q.Title+', '+s.r.name+', '+String(s.r.submitted).slice(0,10)};
+  Object.keys(map).forEach(function(k){ var x=s.nums.filter(function(x){ return map[k].test(x.Question); })[0]; if(x) rec[k]=s.r.a[x.QuestionID]||''; });
+  formModal('Add figures to Impact',[{k:'Activity',l:'Activity',req:1},{k:'Reached',l:'Reached',t:'number',half:1},{k:'Engaged (2+ times)',l:'Engaged (2+ times)',t:'number',half:1},
+    {k:'Decisions',l:'Decisions',t:'number',half:1},{k:'FollowedUp',l:'Followed up',t:'number',half:1},{k:'Discipled',l:'Discipled',t:'number',half:1},{k:'Testimonies',l:'Testimonies',t:'number',half:1},
+    {k:'Source',l:'Source'},{k:'Notes',l:'Notes',t:'textarea'}],rec,function(v){ return call('addImpact',v).then(function(){ setTimeout(function(){ toast('Added to the Impact tab'); },50); }); },null,true);
+}
+function loadRecQ(){
+  uiConfirm('Load the recommended questions?','This replaces all Q001 questions with the recommended set: 10 for everyone, 5 more for shepherds, 9 more for subgroup coordinators and 12 more for the main coordinator. It only works while nobody has answered Q001. You can edit any question afterwards.','Load questions',function(){
+    call('loadRecommendedQuestions').then(function(r){ toast(r.message); questionsView('Q001'); }).catch(function(e){ uiAlert('Questions not loaded',e.message||e); });
+  });
 }
 
 /* ---------- admin ---------- */
@@ -1005,7 +1341,7 @@ function adminView(sub){
           return '<div class="qc"><div class="row" style="justify-content:space-between"><span class="idc">'+esc(q.QID)+'</span><span class="status '+(open?'st-ok':'')+'">'+(open?'● Open':'Closed')+'</span></div><div class="qt">'+esc(q.Title)+'</div>'+
           '<div class="row" style="gap:6px"><span class="ktag'+(q.Mode==='Anonymous'?' anon':'')+'">'+esc(q.Mode)+'</span><span class="tag">For: '+esc(rolesLabel(q.Audience))+'</span>'+(q.PublicLink==='Y'?'<span class="tag">Public link</span>':'')+(q.Deadline?'<span class="due">Due '+fmtDate(q.Deadline)+'</span>':'')+'</div>'+
           (q.PublicLink==='Y'&&d.url?'<div class="muted" style="word-break:break-all;background:#f6f7fc;border-radius:8px;padding:7px 9px">'+esc(d.url+'?q='+q.QID)+'</div>':'')+
-          '<div class="foot"><button class="btn ghost sm" onclick="editQn('+i+')">Settings</button><button class="btn sm" onclick="questionsView(\''+q.QID+'\')">Questions & preview →</button></div></div>'; }).join('')+'</div>';
+          '<div class="foot"><button class="btn ghost sm" onclick="editQn('+i+')">Settings</button><button class="btn ghost sm" onclick="openResults(\''+q.QID+'\')">Results</button><button class="btn sm" onclick="questionsView(\''+q.QID+'\')">Questions & preview →</button></div></div>'; }).join('')+'</div>';
     }
     if(sub==='Settings'){
       h+='<div class="card formcard"><p class="muted" style="margin-bottom:14px">Lists (subgroups, content types, platforms…) and the extra record tabs (Platform Register, Countries, Impact, Findings) are edited directly in the Google Sheet.</p>'+
@@ -1069,7 +1405,7 @@ function questionsView(qid){
     var qs=r[0]; CACHE.qs=qs; CACHE.qid=qid;
     var roles=['Member','Coordinator','Lead','Team'], keep=CACHE.pvRole||'Member';
     show('<button class="btn ghost sm" onclick="go(\'admin\')" style="margin-bottom:14px">← Back to questionnaires</button>'+
-      pageHead(q.Title,'Questions appear in <b>Order</b>. "Shown to" decides which roles see a question; everyone else never sees it. Use <b>Preview</b> to see the form exactly as each role does.','<button class="btn" onclick="editQuestion()">+ Add question</button>','Questions · '+q.QID)+
+      pageHead(q.Title,'Questions appear in <b>Order</b>. "Shown to" decides which roles see a question; everyone else never sees it. Use <b>Preview</b> to see the form exactly as each role does.',(qid==='Q001'?'<button class="btn ghost" onclick="loadRecQ()">Load recommended questions</button>':'')+'<button class="btn" onclick="editQuestion()">+ Add question</button>','Questions · '+q.QID)+
       '<div class="card" style="padding:14px 18px"><div class="row"><b>👁️ Preview as</b><select id="pvRole" style="width:auto;min-width:200px" onchange="CACHE.pvRole=this.value">'+roles.map(function(x){ return '<option value="'+x+'"'+(x===keep?' selected':'')+'>'+esc(ROLE_ONE[x])+'</option>'; }).join('')+'</select><button class="btn ghost" id="pvBtn" onclick="previewForm(\''+esc(qid)+'\')">Preview</button>'+
       '<span class="muted grow">'+qs.filter(function(x){return x.Active==='Y';}).length+' active questions · '+qs.filter(function(x){return x.Active==='Y'&&String(x.ShowForRoles||'All')!=='All';}).length+' only for some roles</span></div></div>'+
       (qs.length?rt([['Order'],['Section'],['Question','ttl wrap'],['Type'],['Shown to'],['Required'],['Active'],['','act']], qs.map(function(x,i){
