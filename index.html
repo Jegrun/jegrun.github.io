@@ -324,6 +324,14 @@ nav a.more{display:none}
 .pgroup{padding:12px 0;border-top:1px solid #f0f1f7}
 .tabs .ts{display:none}
 .rnames{display:grid;gap:8px}
+details.about{background:#fff;border:1px solid #dfe6f5;border-left:4px solid #3b6fd8;border-radius:14px;padding:10px 14px;margin:0 0 16px;font-size:14px;color:var(--ink2)}
+details.about summary{cursor:pointer;font-weight:700;color:#2b3a67;list-style:none}
+details.about summary::-webkit-details-marker{display:none}
+details.about summary:after{content:" ▾";font-weight:400;color:var(--mute)}
+details.about[open] summary{margin-bottom:6px}
+details.about div{line-height:1.55}
+.ptag.role{background:#fff1d6;color:#8a5a00}
+.extag{display:inline-block;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:#eef0f6;color:#475069;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:1px}
 .ptag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:#e8f3f1;color:#1f6b60;margin:2px 4px 0 0;white-space:nowrap}
 .permset .opt span{line-height:1.3}
 .alsobox{margin:14px 0 4px;padding:14px 14px 6px;border:1.5px dashed var(--flame-line);border-radius:14px;background:#fffafa}.rn{display:grid;grid-template-columns:96px 1fr 1fr;gap:8px;align-items:center}
@@ -517,7 +525,7 @@ function call(action,payload){
   function done(){ busy(false); if(b) b.classList.remove('is-busy'); }
   return new Promise(function(res,rej){
     google.script.run.withSuccessHandler(function(r){ done();
-        if(r&&r.ok){ if(/^(save|update|delete|submit|reset|load|add|restore)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
+        if(r&&r.ok){ if(/^(save|update|delete|submit|reset|load|add|restore|session)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
       .withFailureHandler(function(e){ done(); rej(e); }).api(action,payload||{},AUTH);
   });
 }
@@ -576,7 +584,11 @@ function bars(rows,valKey,labelKey,fmtVal){
     return '<div class="minibar"><span>'+esc(r[labelKey||'key'])+'</span><div class="b"><i style="width:'+(v/mx*100)+'%;background:linear-gradient(90deg,'+c+','+c+'aa)"></i></div><span class="n">'+(fmtVal?fmtVal(r):v)+'</span></div>'; }).join('') || '<p class="empty">No data yet.</p>';
 }
 function num(n){ return Number(n||0).toLocaleString(); }
+var ABOUT_BY_TITLE={'My tasks':'tasks','All tasks':'alltasks','Questionnaires':'forms','Content':'content','Sessions':'sessions','Insights':'insights'};
 function pageHead(title,text,actions,eye){
+  return pageHead0(title,text,actions,eye)+(ABOUT_BY_TITLE[title]&&!eye?aboutBox(ABOUT_BY_TITLE[title]):'');
+}
+function pageHead0(title,text,actions,eye){
   return '<div class="headrow"><div class="pagehead">'+(eye?'<div class="eye2">'+esc(eye)+'</div>':'')+'<h2>'+esc(title)+'</h2>'+(text?'<p>'+text+'</p>':'')+'</div>'+(actions?'<div class="row">'+actions+'</div>':'')+'</div>';
 }
 
@@ -741,13 +753,22 @@ function rolesText(s){ return (Array.isArray(s)?s:roleList(s)).map(roleOne).join
 function forRoles(all,roles){ return all.filter(function(q){ var a=String(q.ShowForRoles||'All'); return a==='All'||roleList(a).some(function(k){ return roles.indexOf(k)>=0; }); }); }
 /* v1.7: permissions on top of the role */
 var PERM_INFO=[['People','Manage people','Add and edit people, send access codes'],['Tasks','Manage tasks','Create, assign, edit and delete tasks for anyone'],
-  ['Questionnaires','Manage questionnaires','Open or close questionnaires, edit questions'],['Audit','Audit tools','Insights, results, all tasks, sessions, export, findings']];
+  ['Questionnaires','Manage questionnaires','Open or close questionnaires, edit questions'],
+  ['Records','Content & sessions (all subgroups)','Add and edit content for every subgroup, add sessions, see all tasks'],
+  ['Results','Results & insights','Insights, questionnaire results, Remind on WhatsApp'],
+  ['Report','Report tools','Export to Sheet, + Finding, Impact figures']];
+var AUDIT_SET=['Records','Results','Report'];
 function myPerms(){ return ME&&ME.can&&ME.can.perms||[]; }
 function hasPerm(p){ return myPerms().indexOf(p)>=0; }
 function isAdminMe(){ return !!(ME&&ME.can&&ME.can.isAdmin); }
-function permList(v){ return String(v||'').split(',').map(function(x){ return x.trim(); }).filter(String); }
-function permChips(p){ var l=permList(p.Permissions); if(!l.length) return '';
-  return '<span class="rolechips" style="margin-top:4px">'+PERM_INFO.filter(function(x){ return l.indexOf(x[0])>=0; }).map(function(x){ return '<span class="ptag">'+esc(x[1])+(x[0]==='People'&&l.indexOf('PeopleTeam')>=0?' + audit team':'')+'</span>'; }).join('')+'</span>'; }
+function permList(v){ var o=[]; String(v||'').split(',').map(function(x){ return x.trim(); }).filter(String).forEach(function(x){ (x==='Audit'?AUDIT_SET:[x]).forEach(function(y){ if(o.indexOf(y)<0) o.push(y); }); }); return o; }
+function roleTools(role){ return ((CACHE.admin&&CACHE.admin.auditRoles)||[]).indexOf(role)>=0; }
+function permSummary(v){ var l=permList(v); return l.length?PERM_INFO.filter(function(x){ return l.indexOf(x[0])>=0; }).map(function(x){ return x[1]+(x[0]==='People'&&l.indexOf('PeopleTeam')>=0?' (+ audit team)':''); }).join(', '):'no permissions'; }
+function permChips(p){ var l=permList(p.Permissions), viaRole=roleTools(p.Role)&&p.Role!=='Admin';
+  if(viaRole) l=l.filter(function(x){ return AUDIT_SET.indexOf(x)<0; });
+  if(!l.length&&!viaRole) return '';
+  return '<span class="rolechips" style="margin-top:4px">'+PERM_INFO.filter(function(x){ return l.indexOf(x[0])>=0; }).map(function(x){ return '<span class="ptag">'+esc(x[1])+(x[0]==='People'&&l.indexOf('PeopleTeam')>=0?' + audit team':'')+'</span>'; }).join('')+
+    (viaRole?'<span class="ptag role">Audit tools (from role)</span>':'')+'</span>'; }
 function guideLinks(){ return (ME&&ME.guides)||[]; }
 function meCard(){
   $('me').innerHTML='<span class="avatar">'+esc(initials(ME.user.Name))+'</span><div><b>'+esc(ME.user.Name)+'</b><small>'+esc(roleOne(ME.user.Role))+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</small><br>'+guideLinks().map(function(g){ return '<a class="so" style="display:block;text-decoration:none;color:#ffd27a" href="'+esc(g.url)+'" target="_blank" rel="noopener">📘 '+esc(g.title)+'</a>'; }).join('')+'<button class="so" onclick="logout()">'+(isViewer()?'Close results':'Sign out')+'</button></div>';
@@ -926,9 +947,9 @@ function waCopy(){ var t=$('waT'); t.select(); var ok=false; try{ ok=document.ex
 function editStatus(id){
   var t=CACHE.taskMap[id];
   modal('Update task', '<p style="margin:0 0 6px;font-weight:600">'+esc(t.Task)+'</p><p class="muted" style="margin-bottom:12px">'+esc(t.TaskID)+(t.Due?' · Due '+fmtDate(t.Due):'')+'</p>'+
-    '<div class="field"><label>Status</label><select id="tsS">'+options(ME.lists.TaskStatuses,t.Status||'Not started')+'</select></div>'+
-    '<div class="field"><label>Evidence link (file or folder)</label><input type="url" id="tsE" value="'+esc(t.EvidenceLink)+'" placeholder="https://…"></div>'+
-    '<div class="field"><label>Notes</label><textarea id="tsN">'+esc(t.Notes)+'</textarea></div>', function(){
+    '<div class="field"><label>Status</label><select id="tsS">'+options(ME.lists.TaskStatuses,t.Status||'Not started')+'</select><div class="help"><b>In progress</b>: you have started · <b>Done</b>: finished, with evidence linked · <b>Blocked</b>: you cannot go on; say why in the notes so someone can help.</div></div>'+
+    '<div class="field"><label>Evidence link (file or folder)</label><input type="url" id="tsE" value="'+esc(t.EvidenceLink)+'" placeholder="e.g. https://drive.google.com/drive/folders/…"><div class="help">A Google Drive file or folder with the work, export or screenshot. Set its sharing so the audit team can open it.</div></div>'+
+    '<div class="field"><label>Notes</label><textarea id="tsN" placeholder="e.g. Exported 2022–2024; 2021 data is no longer on Zoom.">'+esc(t.Notes)+'</textarea><div class="help">What you did, what is left, or what you need.</div></div>', function(){
     return call('updateTaskStatus',{TaskID:t.TaskID,Status:$('tsS').value,EvidenceLink:$('tsE').value,Notes:$('tsN').value});
   });
 }
@@ -1101,52 +1122,105 @@ function pubQuestions(){
 }
 
 /* ---------- content ---------- */
-var CONTENT_FIELDS = function(){ var L=ME.lists, coord=ME.user.Role==='Coordinator'; return [
-  {k:'Title',l:'Title',req:1},
-  {k:'Subgroup',l:'Subgroup (creator)',t:'select',o:L.Subgroups,dis:coord},
-  {k:'ContentType',l:'Content type',t:'select',o:L.ContentTypes,half:1},
-  {k:'Platform',l:'Platform',t:'select',o:L.Platforms,half:1},
-  {k:'DatePublished',l:'Date published',t:'date',half:1},
+function ownSubgroupOnly(){ return ME.user.Role==='Coordinator'&&!hasPerm('Records'); }
+/* "About this page": what the page is for and what to do, open the first time, then folded. */
+var ABOUT={
+  tasks:['What is this?','Tasks given to you for the audit, or where you are named as helping. <b>To do:</b> open each task, do it, then tap <b>Update</b>: set the status, link your evidence and add a note. Overdue tasks are shown in red.'],
+  alltasks:['What is this?','The whole audit plan: every task, who owns it and how far it is. Filter by person or status. <b>Share on WhatsApp</b> sends a list of tasks to the group or to one person.'],
+  forms:['What is this?','Questionnaires for you to answer. <b>Named</b>: your name is saved with your answers. <b>Anonymous</b>: it is not. You only get the questions for your role(s); if you hold more than one role, tick them at the top of the form. Your answers save on this phone as you type.'],
+  content:['What is “content”?','Content is anything JEGRUN <b>published</b> that people can watch, hear or read: broadcasts, recorded videos, short videos, posts, flyers, articles, seminars put online. <b>One entry per item</b>, under the subgroup that made it.<br><b>To do:</b> tap <b>+ Add content</b>; start with the main items of each year since the inauguration. Fill what you know; numbers (views, decisions…) can be added later with <b>Edit</b>.<br><b>Content or session?</b> A live meeting is a <b>session</b>. If its recording is posted online, the recording is also <b>content</b>.'],
+  sessions:['What is a “session”?','A session is one JEGRUN <b>meeting held live</b>: main meetings, prayer and worship, seminars, Frank Talk, marriage sessions, invited guests. <b>One entry per meeting</b>, from the inauguration until today.<br><b>To do:</b> tap <b>+ Add session</b> and give at least the date and topic; add the platforms, attendance and recording link when you have them. Zoom attendance reports give the numbers.<br><b>Recordings:</b> a session is never copied to Content on its own. If its recording was posted online, tick <b>Also add it to Content</b> (or use <b>Needs checking</b>); live attendance stays here, replay views go on the content item.<br>Sessions show in Insights as “Sessions by year”.'],
+  insights:['What is this?','Live figures from everything in the app. <b>Overview</b>: the main numbers. <b>Questionnaires</b>: open the results of each questionnaire (summary, each question, each person, who has not answered). <b>Content</b>: totals by subgroup, type, platform and year. <b>Tasks</b>: progress by person. Use <b>Print / PDF</b> to share a page.'],
+  'admin:People':['What is this?','Everyone who can sign in. The <b>role</b> decides which questions they get; <b>permissions</b> (green labels) decide what else they can manage. <b>Share</b> makes a private message with their link, access code and guide.'],
+  'admin:Tasks':['What is this?','Create and assign tasks. Choose an <b>owner</b> (who must do it), helpers and a due date. The owner sees it under My tasks and updates the status.'],
+  'admin:Questionnaires':['What is this?','Each questionnaire: open or close it, Named or Anonymous, open link (no sign-in) and deadline. <b>Questions &amp; preview</b> edits the questions and shows the form as each role sees it. <b>Results</b> opens the answers.'],
+  'admin:Settings':['What is this?','Names, colours, logo, who sees what, the viewer code and role names. Changes apply to everyone.'],
+  'admin:Log':['What is this?','Who did what and when. Nothing here can be changed.']
+};
+function aboutBox(key){
+  var a=ABOUT[key]; if(!a) return '';
+  var seen=load('seen:'+key);
+  return '<details class="about"'+(seen?'':' open')+' ontoggle="store(\'seen:'+key+'\',1)"><summary>ℹ️ '+a[0]+'</summary><div>'+a[1]+'</div></details>';
+}
+function platTags(v){ return String(v||'').split(',').map(function(x){ return x.trim(); }).filter(String).map(function(x){ return '<span class="tag" style="margin:0 3px 3px 0">'+esc(x)+'</span>'; }).join(''); }
+var CONTENT_FIELDS = function(){ var L=ME.lists, coord=ownSubgroupOnly(); return [
+  {ph:'e.g. Frank Talk: Purity in a digital age',k:'Title',l:'Title',req:1,help:'The name people know it by, e.g. "Frank Talk: Purity in a digital age".'},
+  {k:'Subgroup',l:'Subgroup (who made it)',t:'select',o:L.Subgroups,dis:coord,help:'The subgroup that produced it.'},
+  {k:'ContentType',l:'Content type',t:'select',o:L.ContentTypes,half:1,help:'What kind of item it is.'},
+  {k:'DatePublished',l:'Date published',t:'date',half:1,help:'The day it went out. An estimate is fine.'},
+  {k:'Platform',l:'Platforms',t:'multi',o:L.Platforms,help:'Tick every platform it was published or shown on.'},
   {k:'Language',l:'Language',t:'select',o:L.Languages,half:1},
-  {k:'LengthMins',l:'Length (minutes)',t:'number',half:1},
-  {k:'Reach',l:'Reach / views',t:'number',half:1},
-  {k:'Engagements',l:'Engagements (likes + comments + shares)',t:'number',half:1},
-  {k:'LiveAttendance',l:'Live attendance',t:'number',half:1},
-  {k:'PctWatched',l:'Average % watched (0–100)',t:'number',half:1},
-  {k:'Decisions',l:'Decisions made from this content',t:'number',half:1},
-  {k:'FollowUps',l:'Follow-ups',t:'number',half:1},
-  {k:'Disciples',l:'Disciples',t:'number',half:1},
-  {k:'Link',l:'Link',t:'url'},
-  {k:'Notes',l:'Notes',t:'textarea'}]; };
+  {ph:'e.g. 45',k:'LengthMins',l:'Length (minutes)',t:'number',half:1,help:'For videos and broadcasts.'},
+  {ph:'e.g. 2400',k:'Reach',l:'Reach / views',t:'number',half:1,help:'Total views or people reached, from the platform’s insights (all platforms together).'},
+  {ph:'e.g. 180',k:'Engagements',l:'Engagements',t:'number',half:1,help:'Likes + comments + shares together.'},
+  {ph:'e.g. 150',k:'LiveAttendance',l:'Live attendance',t:'number',half:1,help:'Most people watching at the same time, if it was live.'},
+  {ph:'e.g. 38',k:'PctWatched',l:'Average % watched (0–100)',t:'number',half:1,help:'From YouTube/Facebook analytics, if available.'},
+  {ph:'e.g. 6',k:'Decisions',l:'Decisions',t:'number',half:1,help:'People who made a decision for Christ through it.'},
+  {ph:'e.g. 4',k:'FollowUps',l:'Follow-ups',t:'number',half:1,help:'People contacted afterwards.'},
+  {ph:'e.g. 2',k:'Disciples',l:'Disciples',t:'number',half:1,help:'People now being discipled because of it.'},
+  {ph:'e.g. https://youtu.be/…',k:'Link',l:'Link',t:'url',half:1,help:'Where it can be watched or read.'},
+  {ph:'e.g. Views from YouTube Studio on 3 Dec 2026; guest: Pastor A.',k:'Notes',l:'Notes',t:'textarea',help:'Anything else: where the numbers came from, guests, problems. Leave a number empty if you do not know it.'}]; };
 function contentView(){
   view([['listContent']],function(r){
     var rows=r[0]; CACHE.content=rows;
-    show(pageHead('Content',(ME.user.Role==='Coordinator'?'Content from <b>'+esc(ME.user.Subgroup||'your subgroup')+'</b>. ':'')+'One entry per piece of content. Start with the main items for each year.','<button class="btn" onclick="editRecord(\'content\')">+ Add content</button>')+
-      (rows.length?rt([['Date'],['Title','ttl wrap'],['Subgroup'],['Type'],['Platform'],['Reach'],['Decisions'],['','act']],
-        rows.map(function(x,i){ return [fmtDate(x.DatePublished),'<b>'+esc(x.Title)+'</b>',esc(x.Subgroup),esc(x.ContentType),x.Platform?'<span class="tag">'+esc(x.Platform)+'</span>':'',x.Reach===''?'':num(x.Reach),esc(x.Decisions),'<button class="btn ghost sm" onclick="editRecord(\'content\','+i+')">Edit</button>']; }))
-      :'<div class="card"><div class="empty">No content added yet. Use <b>+ Add content</b> to start.</div></div>'));
+    show(pageHead('Content',(ownSubgroupOnly()?'Content from <b>'+esc(ME.user.Subgroup||'your subgroup')+'</b>. ':'')+'One entry per piece of content. Start with the main items for each year.','<button class="btn" onclick="editRecord(\'content\')">+ Add content</button>')+
+      rt([['Date'],['Title','ttl wrap'],['Subgroup'],['Type'],['Platform'],['Reach'],['Decisions'],['','act']],
+        [exContent()].concat(rows.map(function(x,i){ return [fmtDate(x.DatePublished),'<b>'+esc(x.Title)+'</b>'+(x.FromSession?'<div class="muted">🔗 Recording of session '+esc(x.FromSession)+'</div>':''),esc(x.Subgroup),esc(x.ContentType),platTags(x.Platform),x.Reach===''?'':num(x.Reach),esc(x.Decisions),'<button class="btn ghost sm" onclick="editRecord(\'content\','+i+')">Edit</button>']; })))+
+      (rows.length?'':'<p class="muted" style="margin-top:8px">No content added yet. Use <b>+ Add content</b> to start.</p>'));
   });
 }
 var SESSION_FIELDS = function(){ return [
-  {k:'Date',l:'Date',t:'date',req:1,half:1},{k:'StartTime',l:'Start time (GMT)',half:1},{k:'Topic',l:'Topic',req:1},{k:'Speaker',l:'Speaker / host'},
-  {k:'Platform',l:'Platform',t:'select',o:ME.lists.Platforms,half:1},
-  {k:'LengthMins',l:'Length (minutes)',t:'number',half:1},{k:'Attendance',l:'Attendance',t:'number',half:1},
-  {k:'RecordingLink',l:'Recording link',t:'url',half:1},{k:'Notes',l:'Notes',t:'textarea'}]; };
+  {k:'Date',l:'Date',t:'date',req:1,half:1,help:'The day the meeting took place.'},{ph:'e.g. 19:00',k:'StartTime',l:'Start time (GMT)',half:1,help:'e.g. 19:00'},
+  {ph:'e.g. Monthly revival meeting',k:'Topic',l:'Topic',req:1,help:'The theme or title of the meeting.'},{ph:'e.g. Guest minister; host: Bro. Emmanuel',k:'Speaker',l:'Speaker / host',help:'Who ministered or led. Several names are fine.'},
+  {k:'Platform',l:'Platforms',t:'multi',o:ME.lists.Platforms,help:'Tick every platform it took place on or was streamed to (e.g. Zoom and YouTube).'},
+  {ph:'e.g. 120',k:'LengthMins',l:'Length (minutes)',t:'number',half:1},{ph:'e.g. 310',k:'Attendance',l:'Attendance',t:'number',half:1,help:'Most people present at the same time (Zoom report or count), all platforms together.'},
+  {ph:'e.g. https://zoom.us/rec/…',k:'RecordingLink',l:'Recording link',t:'url',help:'If it was recorded: the link to the recording.'},
+  {k:'alsoContent',l:'Published recording',t:'publish'},
+  {ph:'e.g. Attendance from the Zoom report; 12 decisions at the altar call.',k:'Notes',l:'Notes',t:'textarea',help:'Anything else: guests, decisions made, problems, where the numbers came from.'}]; };
+/* One example line per page, shown greyed. It lives only in the page: never saved, never counted. */
+var EX_TAG='<span class="extag">Example only · not saved</span>';
+function exRow(cells){ var r=cells.slice(); r[1]=EX_TAG+r[1]; r.style='opacity:.62;font-style:italic'; return r; }
+function exContent(){ return exRow([fmtDate('2025-03-14'),'<b>Frank Talk: Purity in a digital age</b>','Frank Talk','Recorded video',platTags('YouTube, Facebook'),num(2400),'6','<span class="muted">—</span>']); }
+function exSession(){ return exRow(['<span style="white-space:nowrap">'+fmtDate('2025-03-08')+'</span>','<b>Monthly revival meeting</b>','Guest minister',platTags('Zoom, YouTube'),'120',num(310),'<span class="status st-ok">In Content · C0xx</span>','<span class="muted">—</span>']); }
+function needsCheck(x){ return !!String(x.RecordingLink||'').trim()&&!x.ContentID; }
+function recCell(x){
+  if(/^C\d+$/.test(x.ContentID||'')) return '<span class="status st-ok">In Content · '+esc(x.ContentID)+'</span>';
+  if(x.ContentID==='Not published') return '<span class="muted">Not published</span>';
+  if(needsCheck(x)) return '<span class="status st-td">Needs checking</span>';
+  return '<span class="muted">No recording</span>';
+}
 function sessionsView(){
-  view([['listSessions']],function(r){
-    var rows=r[0]; CACHE.sessions=rows;
-    show(pageHead('Sessions','One entry per meeting since the inauguration.','<button class="btn" onclick="editRecord(\'session\')">+ Add session</button>')+
-      (rows.length?rt([['Date'],['Topic','ttl wrap'],['Speaker'],['Platform'],['Minutes'],['Attendance'],['','act']],
-        rows.map(function(x,i){ return [fmtDate(x.Date),'<b>'+esc(x.Topic)+'</b>',esc(x.Speaker),x.Platform?'<span class="tag">'+esc(x.Platform)+'</span>':'',esc(x.LengthMins),x.Attendance===''?'':num(x.Attendance),'<button class="btn ghost sm" onclick="editRecord(\'session\','+i+')">Edit</button>']; }))
-      :'<div class="card"><div class="empty">No sessions added yet. Use <b>+ Add session</b> to start.</div></div>'));
-  });
+  view([['listSessions']],function(r){ CACHE.sessions=r[0]; sessionsRender(); });
+}
+function sessionsRender(){
+  var rows=CACHE.sessions||[], nc=rows.filter(needsCheck).length, f=CACHE.sessF==='check'&&nc?'check':'all';
+  var list=rows.map(function(x,i){ return {x:x,i:i}; }).filter(function(o){ return f==='all'||needsCheck(o.x); });
+  show(pageHead('Sessions','One entry per meeting since the inauguration.','<button class="btn" onclick="editRecord(\'session\')">+ Add session</button>')+
+    (rows.length?'<div class="tabs"><button class="'+(f==='all'?'on':'')+'" onclick="CACHE.sessF=\'all\';SOFT=true;sessionsRender();SOFT=false">All<b>'+rows.length+'</b></button><button class="'+(f==='check'?'on':'')+'" onclick="CACHE.sessF=\'check\';SOFT=true;sessionsRender();SOFT=false">Needs checking<b>'+nc+'</b></button></div>'+
+      (f==='check'?'<p class="muted" style="margin-bottom:12px">These meetings have a recording link but are not yet in Content. For each one: if the recording was posted online, tap <b>Add to Content</b>; if not, tap <b>Not published</b>.</p>':''):'')+
+    (list.length||f==='all'?rt([['Date'],['Topic','ttl wrap'],['Speaker'],['Platform'],['Minutes'],['Attendance'],['Recording'],['','act']],
+      (f==='all'?[exSession()]:[]).concat(list.map(function(o){ var x=o.x, i=o.i;
+        return ['<span style="white-space:nowrap">'+fmtDate(x.Date)+'</span>','<b>'+esc(x.Topic)+'</b>',esc(x.Speaker),platTags(x.Platform),esc(x.LengthMins),x.Attendance===''?'':num(x.Attendance),recCell(x),
+          '<span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:150px">'+(needsCheck(x)?'<button class="btn sm" onclick="sessToContent('+i+')">Add to Content</button> <button class="btn ghost sm" onclick="sessNP('+i+')">Not published</button> ':'')+
+          (x.ContentID==='Not published'?'<button class="link" onclick="sessNP('+i+',true)">Undo</button> ':'')+'<button class="btn ghost sm" onclick="editRecord(\'session\','+i+')">Edit</button></span>']; })))+
+      (rows.length?'':'<p class="muted" style="margin-top:8px">No sessions added yet. Use <b>+ Add session</b> to start.</p>')
+    :'<div class="card"><div class="empty">Nothing to check. 🎉</div></div>'));
+}
+function sessToContent(i){
+  var x=CACHE.sessions[i];
+  formModal('Add the recording to Content',[{k:'Subgroup',l:'Subgroup that published it',t:'select',o:ME.lists.Subgroups,help:'A content item is made from “'+x.Topic+'” ('+fmtDate(x.Date)+') with its platforms, length and link. Add replay views and decisions on it later.'}],
+    {Subgroup:ME.lists.Subgroups.indexOf('Broadcasting')>=0?'Broadcasting':''},function(v){ return call('sessionToContent',{SessionID:x.SessionID,Subgroup:v.Subgroup}).then(function(c){ CACHE.saveMsg='Added to Content as '+c; }); });
+}
+function sessNP(i,undo){
+  var x=CACHE.sessions[i];
+  call('sessionNotPublished',{SessionID:x.SessionID,undo:!!undo}).then(function(){ toast(undo?'Back in Needs checking':'Marked: recording not published'); go('sessions'); }).catch(function(e){ uiAlert('Could not save',e.message||e); });
 }
 function editRecord(kind,i){
   var isC=kind==='content', fields=isC?CONTENT_FIELDS():SESSION_FIELDS(), rec=(i===undefined?{}:(isC?CACHE.content:CACHE.sessions)[i]);
-  if(isC && ME.user.Role==='Coordinator' && !rec.Subgroup) rec=Object.assign({Subgroup:ME.user.Subgroup},rec);
+  if(isC && ownSubgroupOnly() && !rec.Subgroup) rec=Object.assign({Subgroup:ME.user.Subgroup},rec);
   formModal(i===undefined?(isC?'Add content':'Add session'):(isC?'Edit content':'Edit session'), fields, rec, function(v){
     if(isC){ if(rec.ContentID) v.ContentID=rec.ContentID; return call('saveContent',v); }
-    if(rec.SessionID) v.SessionID=rec.SessionID; return call('saveSession',v);
+    if(rec.SessionID) v.SessionID=rec.SessionID; return call('saveSession',v).then(function(){ if(v.alsoContent&&v.alsoContent.on) CACHE.saveMsg='Saved · recording added to Content ('+(v.alsoContent.Subgroup||'Broadcasting')+')'; });
   });
 }
 
@@ -1443,7 +1517,7 @@ function rsPending(d,exp,rows){
   if(d.openLink && Object.keys(d.sizes||{}).length){
     var sc=subCounts(d,rows||[]), keys=Object.keys(d.sizes).sort(), tot=0, totD=0;
     bySize='<div class="card"><div class="chead"><div><h3>Answers per subgroup</h3><div class="sub" style="margin:0">People answer through the open link without signing in, so answers are counted against each subgroup\'s size (Lists tab, SubgroupSize). Someone in two subgroups counts in both.</div></div>'+
-      (d.canEdit?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>'+
+      (d.canRemind?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>'+
       keys.map(function(k){ var n=d.sizes[k], a=Math.min(sc[k]||0,n); tot+=n; totD+=a; var c=a>=n?'#34d399':a/n>=0.5?'#fbbf24':'#f87171';
         return '<div class="minibar"><span>'+esc(k)+'</span><div class="b"><i style="width:'+pct(a,n)+'%;background:'+c+'"></i></div><span class="n">'+a+' / '+n+'</span></div>'; }).join('')+
       '<p class="muted" style="margin-top:8px">Total <b>'+totD+' of '+tot+'</b>'+(Object.keys(sc).filter(function(k){ return !d.sizes[k]; }).length?' · Subgroups without a size: '+Object.keys(sc).filter(function(k){ return !d.sizes[k]; }).map(esc).join(', '):'')+'</p></div>';
@@ -1453,7 +1527,7 @@ function rsPending(d,exp,rows){
   if(bySize&&!pend.length) return bySize;
   var h=bySize+'<div class="card"><div class="chead"><div><h3>'+pend.length+' '+(bySize?'people on the People tab':'')+' not answered yet</h3><div class="sub" style="margin:0">'+(exp.length-pend.length)+' of '+exp.length+' expected have answered'+
     (d.q.PublicLink==='Y'?'. Answers through the public link are anonymous, so they are not counted here.':'.')+'</div></div>'+
-    (pend.length&&d.canEdit&&!bySize?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>';
+    (pend.length&&d.canRemind&&!bySize?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>';
   if(!pend.length) h+='<div class="empty">Everyone expected has answered. 🙏</div>';
   h+=Object.keys(by).sort().map(function(k){ return '<div class="pgroup"><b>'+esc(k)+'</b> <span class="muted">('+by[k].length+')</span><div class="row" style="gap:6px;margin-top:6px">'+
     by[k].map(function(p){ return '<span class="tag">'+(p.name?esc(p.name)+' · ':'')+esc(ROLE_ONE[p.role]||p.role)+'</span>'; }).join('')+'</div></div>'; }).join('');
@@ -1596,7 +1670,7 @@ function adminTabs(){ if(isAdminMe()) return ['People','Tasks','Questionnaires',
 function adminHead(sub,counts){
   counts=counts||{};
   return pageHead('Admin',isAdminMe()?'Manage who can sign in, the task plan, questionnaires and settings, and see who did what.':'The parts of the app the Admin has asked you to manage. Everything you change is recorded in the Log.')+
-    '<div class="tabs">'+adminTabs().map(function(s){ return '<button class="'+(s===sub?'on':'')+'" onclick="SOFT=true;adminView(\''+s+'\');SOFT=false">'+s+(counts[s]!==undefined&&counts[s]!==''?'<b>'+counts[s]+'</b>':'')+'</button>'; }).join('')+'</div>';
+    '<div class="tabs">'+adminTabs().map(function(s){ return '<button class="'+(s===sub?'on':'')+'" onclick="SOFT=true;adminView(\''+s+'\');SOFT=false">'+s+(counts[s]!==undefined&&counts[s]!==''?'<b>'+counts[s]+'</b>':'')+'</button>'; }).join('')+'</div>'+aboutBox('admin:'+sub);
 }
 var LOGF={who:'',act:'',find:'',n:100};
 function logView(){
@@ -1646,8 +1720,8 @@ function editPerson(i){
     {k:'Role',l:'Role',t:'select',o:roles,labels:roles.map(roleOne),half:1,help:'The role decides which questions they get. What they can do in the app comes from the role and their permissions.'},
     {k:'Active',l:'Active (can sign in)',t:'select',o:['Y','N'],half:1},
     {k:'Subgroup',l:'Subgroup',t:'select',o:ME.lists.Subgroups,blank:1}];
-  if(adm) fields.push({k:'Permissions',l:'Permissions (what they can manage)',t:'perms',help:'Only the Admin can change these. Everything they do is recorded in the Log. Settings, the viewer code, the Log and deleting or restoring responses stay with the Admin.'});
-  formModal(i===undefined?'Add person':'Edit person',fields,p,function(v){ if(p.PersonID) v.PersonID=p.PersonID; return call('savePerson',v); },
+  if(adm) fields.push({k:'Permissions',l:'Permissions (what they can manage)',t:'perms',help:(roleTools(p.Role)&&p.Role!=='Admin'?'As '+roleOne(p.Role)+' they already get Content & sessions, Results and Report through their role (Settings › AUDIT_TOOLS_ROLES). ':'')+'Only the Admin can change these. Everything they do is recorded in the Log. Settings, the viewer code, the Log and deleting or restoring responses stay with the Admin.'});
+  formModal(i===undefined?'Add person':'Edit person',fields,p,function(v){ if(p.PersonID) v.PersonID=p.PersonID; return call('savePerson',v).then(function(){ CACHE.saveMsg='Saved '+v.Name+(adm?' · '+permSummary(v.Permissions):''); }); },
   p.PersonID?{label:'New access code',fn:function(){ uiConfirm('New access code?','Give '+p.Name+' a new access code? The old one will stop working.','Make new code',function(){ call('resetCode',{PersonID:p.PersonID}).then(function(c){ closeModal(); adminView('People'); uiAlert('New access code','New code for '+p.Name+': '+c+'\n\nUse Share to send it to them.'); }).catch(function(e){uiAlert('Could not change the code',e.message||e);}); }); }}:null);
 }
 function shareCode(i){
@@ -1663,10 +1737,10 @@ function editTask(i){
   var d=CACHE.admin, t=i===undefined?{Status:'Not started'}:d.tasks[i];
   var ppl=d.people.filter(function(p){return p.Active==='Y'||p.PersonID===t.OwnerID;});
   formModal(i===undefined?'Add task':'Edit task '+t.TaskID,[
-    {k:'Task',l:'Task',t:'textarea',req:1},{k:'Workstream',l:'Workstream',t:'select',o:ME.lists.Workstreams,blank:1},
+    {ph:'e.g. Export YouTube Studio data for 2024 (views, watch time, countries)',k:'Task',l:'Task',t:'textarea',req:1},{k:'Workstream',l:'Workstream',t:'select',o:ME.lists.Workstreams,blank:1},
     {k:'OwnerID',l:'Owner',t:'select',o:ppl.map(function(p){return p.PersonID;}),labels:ppl.map(function(p){return p.Name+' ('+roleOne(p.Role)+')';}),blank:1},
-    {k:'Support',l:'Working with (names, optional)'},{k:'Due',l:'Due date',t:'date',half:1},
-    {k:'Status',l:'Status',t:'select',o:ME.lists.TaskStatuses,half:1},{k:'Notes',l:'Notes',t:'textarea'}
+    {ph:'e.g. Emile Dennis',k:'Support',l:'Working with (names, optional)'},{k:'Due',l:'Due date',t:'date',half:1},
+    {k:'Status',l:'Status',t:'select',o:ME.lists.TaskStatuses,half:1},{ph:'e.g. Use the YouTube account Emmanuel holds; save exports in the audit Drive folder.',k:'Notes',l:'Notes',t:'textarea'}
   ],t,function(v){ if(t.TaskID) v.TaskID=t.TaskID; return call('saveTask',v); },
   t.TaskID?{label:'Delete task',danger:1,fn:function(){ uiConfirm('Delete this task?',t.Task,'Delete',function(){ call('deleteTask',{TaskID:t.TaskID}).then(function(){ closeModal(); adminView('Tasks'); toast('Task deleted'); }).catch(function(e){uiAlert('Could not delete',e.message||e);}); },true); }}:null);
 }
@@ -1745,7 +1819,7 @@ function modal(title,body,onSave,extra){
 function closeModal(fromBack){ if(!$('modal').innerHTML) return; $('modal').innerHTML=''; if(!fromBack) hOverlayClosed(); }
 function modalSave(){
   $('mSave').disabled=true; $('mSave').textContent='Saving…';
-  Promise.resolve().then(CACHE.onSave).then(function(){ closeModal(); toast('Saved ✓'); if(!CACHE.noReload) go(VIEW==='admin'?'admin':VIEW); CACHE.noReload=false; })
+  Promise.resolve().then(CACHE.onSave).then(function(){ closeModal(); toast(CACHE.saveMsg||'Saved ✓'); CACHE.saveMsg=''; if(!CACHE.noReload) go(VIEW==='admin'?'admin':VIEW); CACHE.noReload=false; })
     .catch(function(e){ $('mSave').disabled=false; $('mSave').textContent='Save'; $('mMsg').innerHTML=msg(e.message||e,'err'); });
 }
 function formModal(title,fields,rec,saveFn,extra,noReload){
@@ -1753,13 +1827,21 @@ function formModal(title,fields,rec,saveFn,extra,noReload){
   fields.forEach(function(f,i){
     var v=rec[f.k]===undefined?'':rec[f.k], id='ff'+i, t=f.t||'text', inp;
     if(t==='select') inp='<select id="'+id+'"'+(f.dis?' disabled':'')+'>'+(f.blank||v===''?'<option value=""></option>':'')+(f.o||[]).map(function(o,j){ return '<option value="'+esc(o)+'"'+(String(o)===String(v)?' selected':'')+'>'+esc(f.labels?f.labels[j]:o)+'</option>'; }).join('')+'</select>';
-    else if(t==='textarea') inp='<textarea id="'+id+'">'+esc(v)+'</textarea>';
+    else if(t==='textarea') inp='<textarea id="'+id+'"'+(f.ph?' placeholder="'+esc(f.ph)+'"':'')+'>'+esc(v)+'</textarea>';
     else if(t==='roles'){ var cur=String(v||'All').split(',').map(function(s){return s.trim();});
       inp='<div class="chkset" id="'+id+'">'+['All'].concat(CACHE.admin?CACHE.admin.roles:[]).map(function(r){ return '<label class="opt"><input type="checkbox" value="'+r+'"'+(cur.indexOf(r)>=0?' checked':'')+'><span>'+esc(r==='All'?'Everyone':roleOne(r))+'</span></label>'; }).join('')+'</div>'; }
+    else if(t==='publish'){
+      if(/^C\d+$/.test(rec.ContentID||'')) inp='<div class="banner good" style="margin:0">🔗 <div>The recording is in Content as <b>'+esc(rec.ContentID)+'</b>. Replay views and decisions are added there.</div></div>';
+      else inp='<label class="opt"><input type="checkbox" id="'+id+'" onchange="$(\''+id+'s\').style.display=this.checked?\'\':\'none\'"><span>This recording was <b>published</b> (posted online). <b>Also add it to Content.</b></span></label>'+
+        '<div id="'+id+'s" style="display:none;margin-top:6px"><label for="'+id+'g" style="font-size:12.5px;font-weight:600;color:var(--ink2)">Subgroup that published it</label><select id="'+id+'g">'+options(ME.lists.Subgroups,ME.lists.Subgroups.indexOf('Broadcasting')>=0?'Broadcasting':'')+'</select>'+
+        '<div class="help">A content item is made with the topic, date, platforms, length and link. Live attendance stays on the session; replay views go on the content item.</div></div>';
+    }
+    else if(t==='multi'){ var cm=String(v||'').split(',').map(function(x){ return x.trim(); }).filter(String), allo=(f.o||[]).slice(); cm.forEach(function(x){ if(allo.indexOf(x)<0) allo.push(x); });
+      inp='<div class="chkset" id="'+id+'">'+allo.map(function(o){ return '<label class="opt"><input type="checkbox" value="'+esc(o)+'"'+(cm.indexOf(o)>=0?' checked':'')+'><span>'+esc(o)+'</span></label>'; }).join('')+'</div>'; }
     else if(t==='perms'){ var cp=permList(v);
       inp='<div id="'+id+'" class="permset">'+PERM_INFO.map(function(x){ return '<label class="opt"><input type="checkbox" value="'+x[0]+'"'+(cp.indexOf(x[0])>=0?' checked':'')+(x[0]==='People'?' onchange="var s=$(\'ptSub\');if(s)s.style.display=this.checked?\'\':\'none\'"':'')+'><span><b>'+esc(x[1])+'</b><br><small class="muted">'+esc(x[2])+'</small></span></label>'+
         (x[0]==='People'?'<label class="opt" id="ptSub" style="margin-left:28px;'+(cp.indexOf('People')>=0?'':'display:none')+'"><input type="checkbox" value="PeopleTeam"'+(cp.indexOf('PeopleTeam')>=0?' checked':'')+'><span>Can also add and edit <b>audit team</b> members</span></label>':''); }).join('')+'</div>'; }
-    else inp='<input type="'+t+'" id="'+id+'" value="'+esc(v)+'">';
+    else inp='<input type="'+t+'" id="'+id+'" value="'+esc(v)+'"'+(f.ph?' placeholder="'+esc(f.ph)+'"':'')+'>';
     var html='<div class="field"><label for="'+id+'">'+esc(f.l)+(f.req?' <span style="color:var(--flame)">*</span>':'')+'</label>'+inp+(f.help?'<div class="help">'+esc(f.help)+'</div>':'')+'</div>';
     if(f.half){ if(pend!==null){ parts.push('<div class="opt2">'+pend+html+'</div>'); pend=null; } else pend=html; }
     else { if(pend!==null){ parts.push(pend); pend=null; } parts.push(html); }
@@ -1770,7 +1852,9 @@ function formModal(title,fields,rec,saveFn,extra,noReload){
     var out={};
     fields.forEach(function(f,i){
       var el=$('ff'+i);
-      if(f.t==='perms'){ out[f.k]=Array.prototype.filter.call(el.querySelectorAll('input'),function(x){ return x.checked&&(x.value!=='PeopleTeam'||el.querySelector('input[value=People]').checked); }).map(function(x){ return x.value; }).join(', '); }
+      if(f.t==='publish'){ out[f.k]={on:!!(el&&el.checked),Subgroup:$('ff'+i+'g')?$('ff'+i+'g').value:''}; }
+      else if(f.t==='multi'){ out[f.k]=Array.prototype.filter.call(el.querySelectorAll('input'),function(x){ return x.checked; }).map(function(x){ return x.value; }).join(', '); }
+      else if(f.t==='perms'){ out[f.k]=Array.prototype.filter.call(el.querySelectorAll('input'),function(x){ return x.checked&&(x.value!=='PeopleTeam'||el.querySelector('input[value=People]').checked); }).map(function(x){ return x.value; }).join(', '); }
       else if(f.t==='roles'){ var ch=Array.prototype.filter.call(el.querySelectorAll('input'),function(x){return x.checked;}).map(function(x){return x.value;});
         out[f.k]=(!ch.length||ch.indexOf('All')>=0)?'All':ch.join(','); }
       else if(!f.dis) out[f.k]=el.value;
