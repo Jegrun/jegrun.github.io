@@ -79,7 +79,7 @@ main{max-width:1180px;width:100%;margin:0 auto;padding:30px 36px 80px}
 .btn.dark{background:var(--night)}
 .btn.danger{background:#a31621}
 .btn.sm{padding:5px 12px;font-size:12.5px}
-.btn.big{width:100%;padding:13px;font-size:15.5px}
+.btn.big{width:100%;padding:13px;font-size:15.5px;white-space:normal;line-height:1.3}
 .status{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;white-space:nowrap;background:#eef0f6;color:#475069}
 .st-od{background:#fee2e2;color:#b91c1c}.st-td{background:#fef3c7;color:#92400e}.st-ok{background:#dcfce7;color:#166534}.st-in{background:#e0e7ff;color:#3730a3}
 .due{font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px;background:#f1f2f8;color:var(--ink2);white-space:nowrap}
@@ -222,7 +222,7 @@ table.grid td:first-child,table.grid th:first-child{text-align:left}
 .box .acts .lft{margin-right:auto}
 @keyframes popin{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
 .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(40px);opacity:0;pointer-events:none;background:var(--night);color:#fff;padding:11px 20px;border-radius:999px;z-index:90;font-weight:500;transition:transform .3s,opacity .3s;max-width:90vw}
-.toast.on{transform:translateX(-50%);opacity:1}
+.toast.on{transform:translateX(-50%);opacity:1;pointer-events:none}
 
 /* ---- sign-in ---- */
 #login,#pub{display:none}
@@ -323,6 +323,8 @@ nav a.more{display:none}
 .gans{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);max-width:440px}
 .pgroup{padding:12px 0;border-top:1px solid #f0f1f7}
 .tabs .ts{display:none}
+.rnames{display:grid;gap:8px}.rn{display:grid;grid-template-columns:96px 1fr 1fr;gap:8px;align-items:center}
+@media(max-width:560px){.rn{grid-template-columns:1fr 1fr}.rn .idc{grid-column:1/-1}}
 .pc{display:inline-block;min-width:48px;padding:2px 6px;border-radius:6px;background:linear-gradient(90deg,var(--flame-soft) var(--p),transparent var(--p));font-weight:600}
 details>summary.link{cursor:pointer;display:inline-block;margin:6px 0}
 @media(max-width:700px){
@@ -436,12 +438,13 @@ details>summary.link{cursor:pointer;display:inline-block;margin:6px 0}
     <ul><li>See and update the tasks given to you</li><li>Answer questionnaires, named or anonymous</li><li>Your personal access code keeps your answers safe</li></ul>
   </div>
   <div class="rp"><div class="lbox">
-    <h2>Sign in</h2><p class="lead">Use the email and access code your administrator sent you.</p>
+    <h2 id="lH">Sign in</h2><p class="lead" id="lLead">Use the email and access code your administrator sent you.</p>
     <div id="lErr"></div>
-    <div class="field"><label for="lEmail">Email</label><input type="email" id="lEmail" autocomplete="username" placeholder="you@example.org"></div>
-    <div class="field"><label for="lCode">Access code</label><div class="pw"><input type="password" id="lCode" autocomplete="current-password" placeholder="6 characters" maxlength="12"><button type="button" id="lShow" onclick="toggleCode()">Show</button></div></div>
+    <div class="field" id="lEmailF"><label for="lEmail">Email</label><input type="email" id="lEmail" autocomplete="username" placeholder="you@example.org"></div>
+    <div class="field"><label for="lCode" id="lCodeL">Access code</label><div class="pw"><input type="password" id="lCode" autocomplete="current-password" placeholder="6 characters" maxlength="12"><button type="button" id="lShow" onclick="toggleCode()">Show</button></div></div>
     <button class="btn big" id="lBtn" onclick="doLogin()" style="margin-top:6px">Sign in</button>
-    <p class="lnote">Lost your code? Ask your administrator to send you a new one. Please keep your code private.</p>
+    <p class="lnote" id="lNote">Lost your code? Ask your administrator to send you a new one. Please keep your code private.</p>
+    <p class="lnote" id="lViewer" style="display:none">Only here to see the results? <button class="link" onclick="viewerMode(true)">Use the viewer code</button></p>
   </div></div>
 </section>
 
@@ -481,7 +484,8 @@ function hostedBoot(){
     var s = r.data.settings, l = r.data.logo;
     LOGO = l === 'builtin' ? 'logo.svg' : l;
     s._logo = LOGO; try { localStorage.setItem('auditBrand', JSON.stringify(s)); } catch(e) {}
-    if (!ME) applyBrand(s);
+    BOOT = s;
+    if (!ME) { applyBrand(s); var lv = document.getElementById('lViewer'); if (lv && !VMODE) lv.style.display = s.VIEWER_ON ? '' : 'none'; }
   }).withFailureHandler(function(){}).boot();
 }
 setTimeout(function(){ if (!PUBLIC_QID) hostedBoot(); }, 0);
@@ -583,12 +587,83 @@ function applyBrand(s){
   var w=title.split(' '), last=w.pop();
   $('lTitle').innerHTML=(w.length?esc(w.join(' '))+' ':'')+'<em>'+esc(last)+'</em>';
   $('lText').textContent=s.LOGIN_TEXT||'';
+  if(s.ROLE_NAMES) setRoleNames(s.ROLE_NAMES);
   document.title=title;
 }
 
+/* ---------- phone Back button: steps back inside the app instead of closing it ---------- */
+var HIST={stack:[], armed:false, replaying:false};
+var HAPI=(function(){
+  function gs(){ return window.google&&google.script&&google.script.history; }
+  return {
+    push:function(st){ try{ if(gs()) gs().push(st,null,null); else history.pushState(st,''); }catch(e){} },
+    replace:function(st){ try{ if(gs()) gs().replace(st,null,null); else history.replaceState(st,''); }catch(e){} },
+    back:function(){ try{ history.back(); }catch(e){} },
+    listen:function(fn){ try{ if(gs()) gs().setChangeHandler(fn); else window.addEventListener('popstate',fn); }catch(e){} }
+  };
+})();
+function hTop(){ return HIST.stack[HIST.stack.length-1]; }
+/** A page the Back button can return to. Same page again only updates the entry. */
+function hPage(key,r){
+  if(HIST.replaying) return;
+  var e={t:'page',k:key,r:r}, top=hTop();
+  if(top&&top.t==='page'&&top.k===key){ top.r=r; return; }
+  if(top&&top.dead){ HIST.stack[HIST.stack.length-1]=e; HAPI.replace({n:HIST.stack.length}); return; }
+  HIST.stack.push(e); HAPI.push({n:HIST.stack.length});
+}
+function hOverlay(){ HIST.stack.push({t:'ov'}); HAPI.push({n:HIST.stack.length}); }
+function hOverlayClosed(){ for(var i=HIST.stack.length-1;i>=0;i--){ var x=HIST.stack[i]; if(x.t==='ov'&&!x.dead){ x.dead=true; return; } if(x.t==='page') return; } }
+function onBack(){
+  var top=hTop();
+  if(top&&top.t==='ov'){
+    HIST.stack.pop();
+    if(top.dead){ HAPI.back(); return; }            // that pop-up was already closed: go back one page instead
+    if($('dialog').innerHTML) closeDialog(true); else if($('sheet').innerHTML) closeSheet(true); else closeModal(true);
+    return;
+  }
+  if(HIST.stack.length<=1){                          // first page: ask before leaving
+    if(HIST.armed){ HIST.stack=[]; HAPI.back(); return; }
+    HIST.armed=true; setTimeout(function(){ HIST.armed=false; },2500);
+    HAPI.push({n:HIST.stack.length}); toast('Press back again to close the app'); return;
+  }
+  var cur=HIST.stack.pop(), prev=hTop();
+  if(prev.t==='page'&&prev.k===cur.k){ HAPI.back(); return; }   // same page twice (after a save): skip it
+  if(prev.t==='ov'){ HIST.stack.pop(); HAPI.back(); return; }
+  HIST.replaying=true; try{ prev.r(); } finally { HIST.replaying=false; }
+}
+
+/* ---------- auto-save: answers are kept on this phone while filling a questionnaire ---------- */
+function draftKey(d){ var who=d.about?'n:'+String(d.about.name).toLowerCase():(AUTH&&AUTH.email?'e:'+String(AUTH.email).toLowerCase():'anon'); return 'draft:'+d.q.QID+':'+who; }
+function draftSave(){
+  clearTimeout(draftSave.h);
+  draftSave.h=setTimeout(function(){
+    var d=CACHE.form; if(!d||!$('fBtn')) return; var a={};
+    d.questions.forEach(function(q,i){ var v=qValue(q,i); if(!isEmpty(v)) a[q.QuestionID]=v; });
+    store(draftKey(d),{t:Date.now(),a:a});
+    var el=$('fSaved'); if(el) el.textContent='✓ Saved on this phone '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  },400);
+}
+function cssEsc(x){ return String(x).replace(/["\\]/g,'\\$&'); }
+function setQValue(q,i,v){
+  var nm='qa'+i;
+  if(q.Type==='choice'){ var el=document.querySelector('input[name="'+nm+'"][value="'+cssEsc(v)+'"]'); if(el) el.checked=true; }
+  else if(q.Type==='checkboxes'){ (v||[]).forEach(function(x){ x=String(x);
+      if(x.indexOf('Other: ')===0){ var o=$(nm+'o'); if(o) o.value=x.slice(7); var oc=document.querySelector('input[name="'+nm+'"][value="Other"]'); if(oc) oc.checked=true; }
+      else { var el2=document.querySelector('input[name="'+nm+'"][value="'+cssEsc(x)+'"]'); if(el2) el2.checked=true; } }); }
+  else if(q.Type==='grid'){ Object.keys(v||{}).forEach(function(row){ Array.prototype.forEach.call(document.querySelectorAll('input[name^="'+nm+'_"]'),function(el3){ if(el3.getAttribute('data-row')===row&&el3.value===v[row]) el3.checked=true; }); }); }
+  else { var e=$(nm); if(e) e.value=v; }
+}
+function draftRestore(){
+  var d=CACHE.form, dr=load(draftKey(d)), n=0; if(!dr||!dr.a) return 0;
+  d.questions.forEach(function(q,i){ if(dr.a[q.QuestionID]!==undefined){ setQValue(q,i,dr.a[q.QuestionID]); n++; } });
+  return n;
+}
+function draftClear(d){ try{ localStorage.removeItem(draftKey(d)); }catch(e){} }
+function formDirty(){ return false; }
+
 /* ---------- styled alert / confirm ---------- */
-function dialog(html){ $('dialog').innerHTML='<div class="modal-bg top" onclick="if(event.target===this)closeDialog()"><div class="box sm">'+html+'</div></div>'; }
-function closeDialog(){ $('dialog').innerHTML=''; }
+function dialog(html){ if(!$('dialog').innerHTML) hOverlay(); $('dialog').innerHTML='<div class="modal-bg top" onclick="if(event.target===this)closeDialog()"><div class="box sm">'+html+'</div></div>'; }
+function closeDialog(fromBack){ if(!$('dialog').innerHTML) return; $('dialog').innerHTML=''; if(!fromBack) hOverlayClosed(); }
 function uiAlert(title,text){ dialog('<h3>'+esc(title)+'</h3><p style="color:var(--ink2);margin-top:8px;white-space:pre-wrap">'+esc(text)+'</p><div class="acts"><button class="btn" onclick="closeDialog()">OK</button></div>'); }
 function uiConfirm(title,text,btn,fn,danger){
   CACHE.confirmFn=fn;
@@ -599,6 +674,7 @@ function uiConfirm(title,text,btn,fn,danger){
 /* Start as soon as the page is ready (not after fonts and images): faster first screen. */
 function init(){
   applyBrand(BOOT);
+  HAPI.listen(function(){ onBack(); });
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ if($('dialog').innerHTML) closeDialog(); else if($('sheet').innerHTML) closeSheet(); else closeModal(); } });
   if (PUBLIC_QID) { document.body.className='pubmode'; return publicForm(); }
   AUTH = load('auditAuth');
@@ -607,13 +683,24 @@ function init(){
 if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 function loginView(err){
   document.body.className='locked';
-  $('lErr').innerHTML=err?msg(err,'err'):''; $('lBtn').disabled=false; $('lBtn').textContent='Sign in';
+  $('lErr').innerHTML=err?msg(err,'err'):''; $('lBtn').disabled=false; $('lBtn').textContent=VMODE?'Open results':'Sign in';
+  $('lViewer').style.display=(BOOT&&BOOT.VIEWER_ON)||VMODE?'':'none';
   $('lCode').onkeydown=function(e){ if(e.key==='Enter') doLogin(); };
   $('lEmail').onkeydown=function(e){ if(e.key==='Enter') $('lCode').focus(); };
 }
 function toggleCode(){ var i=$('lCode'), h=i.type==='password'; i.type=h?'text':'password'; $('lShow').textContent=h?'Hide':'Show'; }
+var VMODE=false;
+function viewerMode(on){
+  VMODE=!!on; $('lErr').innerHTML='';
+  $('lEmailF').style.display=on?'none':''; $('lH').textContent=on?'View results':'Sign in';
+  $('lLead').textContent=on?'Enter the viewer code you were given. You will see the results only.':'Use the email and access code your administrator sent you.';
+  $('lCodeL').textContent=on?'Viewer code':'Access code'; $('lBtn').textContent=on?'Open results':'Sign in';
+  $('lNote').style.display=on?'none':''; $('lViewer').innerHTML=on?'Have an account? <button class="link" onclick="viewerMode(false)">Sign in with email instead</button>':'Only here to see the results? <button class="link" onclick="viewerMode(true)">Use the viewer code</button>';
+  $('lCode').maxLength=on?30:12; (on?$('lCode'):$('lEmail')).focus();
+}
 function doLogin(){
   var em=$('lEmail').value.trim(), cd=$('lCode').value.trim().toUpperCase();
+  if(VMODE){ if(!cd){ $('lErr').innerHTML=msg('Please enter the viewer code.','err'); return; } AUTH={ viewer:true, code:cd }; $('lBtn').disabled=true; $('lBtn').textContent='Opening…'; start(true); return; }
   if(!em||!cd){ $('lErr').innerHTML=msg('Please enter your email and access code.','err'); return; }
   AUTH={ email:em, code:cd };
   $('lBtn').disabled=true; $('lBtn').textContent='Signing in…'; start(true);
@@ -629,7 +716,7 @@ function start(fromLogin){
   call('startup').then(function(d){
     store('auditAuth',AUTH);
     putMem(K('startup'),d); putMem(K('myTasks'),d.myTasks); putMem(K('questionnaires'),d.questionnaires); saveMem();
-    if(!ME){ enterApp(d); if(fromLogin) toast('Welcome, '+first(d.me.user.Name)+' 👋'); }
+    if(!ME){ enterApp(d); if(fromLogin) toast(d.me.user.Role==='Viewer'?'Viewing results 👀':'Welcome, '+first(d.me.user.Name)+' 👋'); }
     else { ME=d.me; BOOT=d.me.settings; applyBrand(BOOT); meCard(); buildNav(); if(VIEW==='home') { SOFT=true; try{ homeView(); } finally { SOFT=false; } } }
   }).catch(function(e){
     var m=String(e&&e.message||e);
@@ -638,12 +725,14 @@ function start(fromLogin){
   });
 }
 function enterApp(d){
-  ME=d.me; document.body.className=''; BOOT=d.me.settings; applyBrand(BOOT); meCard(); buildNav(); go('home');
+  ME=d.me; document.body.className=''; BOOT=d.me.settings; applyBrand(BOOT); meCard(); buildNav(); go(isViewer()?'insights':'home');
 }
+function isViewer(){ return !!(ME&&ME.user.Role==='Viewer'); }
+function roleOne(c){ return ROLE_ONE[c]||c; }
 function meCard(){
-  $('me').innerHTML='<span class="avatar">'+esc(initials(ME.user.Name))+'</span><div><b>'+esc(ME.user.Name)+'</b><small>'+esc(ME.user.Role)+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</small><br><button class="so" onclick="logout()">Sign out</button></div>';
+  $('me').innerHTML='<span class="avatar">'+esc(initials(ME.user.Name))+'</span><div><b>'+esc(ME.user.Name)+'</b><small>'+esc(roleOne(ME.user.Role))+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</small><br><button class="so" onclick="logout()">'+(isViewer()?'Close results':'Sign out')+'</button></div>';
 }
-function logout(){ var k=memKey(); store('auditAuth',null); try{ if(k) localStorage.removeItem(k); }catch(e){} AUTH=null; ME=null; MEM={}; MEMT={}; closeModal(); closeSheet(); $('lCode').value=''; loginView(); }
+function logout(){ VMODE=false; viewerMode(false); HIST.stack=[]; var k=memKey(); store('auditAuth',null); try{ if(k) localStorage.removeItem(k); }catch(e){} AUTH=null; ME=null; MEM={}; MEMT={}; closeModal(); closeSheet(); $('lCode').value=''; loginView(); }
 /* ---------- navigation ---------- */
 var ICONS={
   home:'<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
@@ -659,7 +748,7 @@ var LABELS={home:['Home','Home'],tasks:['My tasks','Tasks'],forms:['Questionnair
 var HINTS={content:'Content items per subgroup',sessions:'Meetings since the inauguration',alltasks:'Every task and who owns it',insights:'Figures, answers and progress',admin:'People, tasks, questionnaires, settings'};
 function navBadge(k){ return k==='tasks'&&COUNTS.overdue?COUNTS.overdue:k==='forms'&&COUNTS.forms?COUNTS.forms:0; }
 function buildNav(){
-  var c=ME.can, groups=[['home','tasks','forms'],[],[]];
+  var c=ME.can, groups=isViewer()?[[],[],[]]:[['home','tasks','forms'],[],[]];
   if(c.content) groups[1].push('content');
   if(c.sessions) groups[1].push('sessions');
   if(c.allTasks) groups[1].push('alltasks');
@@ -679,16 +768,18 @@ function buildNav(){
 }
 function openMore(){
   var ex=CACHE.navExtra||[];
+  if(!$('sheet').innerHTML) hOverlay();
   $('sheet').innerHTML='<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet" role="dialog" aria-label="More pages"><div class="grab"></div><h4>More pages</h4>'+
     ex.map(function(k){ var b=navBadge(k); return '<a class="'+(k===VIEW?'on':'')+'" onclick="closeSheet();go(\''+k+'\')"><svg viewBox="0 0 24 24" aria-hidden="true">'+ICONS[k]+'</svg><div>'+LABELS[k][0]+'<small>'+(HINTS[k]||'')+'</small></div>'+(b?'<span class="nb">'+b+'</span>':'')+'</a>'; }).join('')+
-    '<h4>Account</h4><a onclick="closeSheet();logout()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg><div>Sign out<small>'+esc(ME.user.Name)+' · '+esc(ME.user.Role)+'</small></div></a></div></div>';
+    '<h4>Account</h4><a onclick="closeSheet();logout()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg><div>Sign out<small>'+esc(ME.user.Name)+' · '+esc(roleOne(ME.user.Role))+'</small></div></a></div></div>';
 }
-function closeSheet(){ var s=$('sheet'); if(s) s.innerHTML=''; }
+function closeSheet(fromBack){ var s=$('sheet'); if(!s||!s.innerHTML) return; s.innerHTML=''; if(!fromBack) hOverlayClosed(); }
 function topbar(){
   var h=new Date().getHours(), g=h<12?'Good morning':h<18?'Good afternoon':'Good evening';
+  if(isViewer()){ $('top').innerHTML='<div class="topbar"><div class="hello"><b>Results</b><small>'+esc(ME.settings.APP_TITLE)+' · read-only</small></div><div class="tb-r"><span class="rolepill">'+esc(roleOne('Viewer'))+'</span><button class="btn ghost sm" onclick="logout()">Close</button></div></div>'; return; }
   $('top').innerHTML='<div class="topbar"><div class="hello"><b>'+g+', '+esc(first(ME.user.Name))+'</b><small>'+new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+'</small></div>'+
-    '<div class="tb-r"><span class="rolepill">'+esc(ME.user.Role)+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</span>'+
-    '<a class="bell '+(COUNTS.overdue?'':'zero')+'" onclick="go(\'tasks\')" title="Your overdue tasks">🔔 Overdue<b>'+COUNTS.overdue+'</b></a></div></div>';
+    '<div class="tb-r"><span class="rolepill">'+esc(roleOne(ME.user.Role))+(ME.user.Subgroup?' · '+esc(ME.user.Subgroup):'')+'</span>'+
+    (isViewer()?'<button class="btn ghost sm" onclick="logout()">Close</button>':'<a class="bell '+(COUNTS.overdue?'':'zero')+'" onclick="go(\'tasks\')" title="Your overdue tasks">🔔 Overdue<b>'+COUNTS.overdue+'</b></a>')+'</div></div>';
 }
 function setCounts(tasks,qs){
   if(tasks){ COUNTS.tasks=tasks.filter(function(t){return t.Status!=='Done';}).length; COUNTS.overdue=tasks.filter(function(t){return t.Overdue;}).length; }
@@ -696,7 +787,8 @@ function setCounts(tasks,qs){
   buildNav(); topbar();
 }
 function go(v){
-  VIEW=v; VIEWSEQ++; closeModal(); closeSheet(); buildNav(); topbar();
+  if(isViewer()) v='insights';
+  VIEW=v; VIEWSEQ++; closeModal(); closeSheet(); buildNav(); topbar(); hPage(v,function(){ go(v); });
   show('<div class="loading">Loading…</div>');
   ({home:homeView,tasks:tasksView,forms:formsView,content:contentView,sessions:sessionsView,alltasks:allTasksView,insights:insightsView,admin:adminView}[v]||homeView)();
 }
@@ -820,8 +912,10 @@ function editStatus(id){
   });
 }
 /* ---------- questionnaires ---------- */
-var ROLE_PL={All:'Everyone',Admin:'Admins',Team:'Audit team',Lead:'Main coordinator',Coordinator:'Subgroup coordinators',Member:'Shepherds / members'};
-var ROLE_ONE={Admin:'Admin',Team:'Audit team member',Lead:'Main coordinator',Coordinator:'Subgroup coordinator',Member:'Shepherd / member'};
+var ROLE_PL=window.ROLE_PL||{All:'Everyone',Admin:'Admins',Team:'Audit team',Lead:'Main coordinator',Coordinator:'Subgroup coordinators',Member:'Shepherds / members',Viewer:'Viewers'};
+var ROLE_ONE=window.ROLE_ONE||{Admin:'Admin',Team:'Audit team member',Lead:'Main coordinator',Coordinator:'Subgroup coordinator',Member:'Shepherd / member',Viewer:'Viewer'};
+if(BOOT&&BOOT.ROLE_NAMES) setRoleNames(BOOT.ROLE_NAMES);
+function setRoleNames(m){ Object.keys(m||{}).forEach(function(k){ if(m[k]&&m[k].one){ ROLE_ONE[k]=m[k].one; ROLE_PL[k]=m[k].many||m[k].one; } }); }
 function rolesLabel(s){ s=String(s||'All'); if(s==='All') return 'Everyone'; return s.split(',').map(function(r){ r=r.trim(); return ROLE_PL[r]||r; }).join(', '); }
 function formsView(){
   view([['questionnaires']],function(r){
@@ -835,7 +929,7 @@ function formsView(){
   });
 }
 function openForm(qid){
-  VIEW='forms'; VIEWSEQ++; var seq=VIEWSEQ; buildNav(); show('<div class="loading">Opening the questionnaire…</div>');
+  VIEW='forms'; VIEWSEQ++; var seq=VIEWSEQ; buildNav(); hPage('form:'+qid,function(){ openForm(qid); }); show('<div class="loading">Opening the questionnaire…</div>');
   call('getQuestionnaire',{QID:qid}).then(function(d){
     if(seq!==VIEWSEQ) return;
     if(d.submitted){ show('<div class="card formcard">'+msg('You have already submitted this questionnaire. Thank you.','ok')+'<button class="btn ghost" onclick="go(\'forms\')">Back to questionnaires</button></div>'); return; }
@@ -843,20 +937,20 @@ function openForm(qid){
   }).catch(function(e){ if(seq===VIEWSEQ) fail(e); });
 }
 function previewForm(qid){
-  var role=$('pvRole').value; VIEWSEQ++; var seq=VIEWSEQ; show('<div class="loading">Preparing the preview…</div>');
+  var role=$('pvRole')?$('pvRole').value:(CACHE.pvRole||'Member'); CACHE.pvRole=role; VIEWSEQ++; var seq=VIEWSEQ; hPage('pv:'+qid+':'+role,function(){ previewForm(qid); }); show('<div class="loading">Preparing the preview…</div>');
   call('previewQuestionnaire',{QID:qid,Role:role}).then(function(d){ if(seq===VIEWSEQ) renderForm(d,false,role); }).catch(function(e){ if(seq===VIEWSEQ) fail(e); });
 }
 function renderForm(d,isPublic,preview){
   CACHE.form=d; var sec=null, n=0, qs=d.questions;
   var secAud={}; qs.forEach(function(q){ var s=q.Section||'', a=String(q.ShowForRoles||'All'); if(!(s in secAud)) secAud[s]=a; else if(secAud[s]!==a) secAud[s]='*'; });
   var mins=Math.max(1,Math.round(qs.reduce(function(m,q){ return m+(q.Type==='paragraph'?1.5:q.Type==='grid'?1:0.5); },0)));
-  var role=isPublic?'':(preview||d.role||(ME?ME.user.Role:''));
+  var role=isPublic?(d.about?d.about.role:''):(preview||d.role||(ME?ME.user.Role:''));
   var h='<div class="card formcard"><div class="eye2">'+(preview?'Preview':'Questionnaire')+'</div><h2 style="font-size:28px;font-weight:800">'+esc(d.q.Title)+'</h2>';
   if(d.q.Intro) h+='<p style="color:var(--ink2);margin-top:8px">'+esc(d.q.Intro).replace(/\n/g,'<br>')+'</p>';
   h+='<div class="row" style="margin-top:10px;gap:6px">'+(d.q.Deadline?'<span class="due">Deadline: '+fmtDate(d.q.Deadline)+'</span>':'')+'<span class="tag">'+qs.length+' question'+(qs.length===1?'':'s')+'</span><span class="tag">About '+mins+' min</span></div>';
   if(preview) h+='<div class="banner pv">👁️ <div><b>Preview as '+esc(ROLE_ONE[preview]||preview)+'.</b> This is exactly what they see. Nothing is saved.</div></div>';
   h+= d.q.Mode==='Anonymous' ? '<div class="banner good">🔒 <div><b>Anonymous.</b> Your name and email are not saved with your answers.</div></div>'
-                             : '<div class="banner">✍️ <div>'+(preview?'Their name is recorded with their answers.':'Your name will be recorded with your answers'+(ME?' (<b>'+esc(ME.user.Name)+'</b>)':'')+'.')+'</div></div>';
+                             : '<div class="banner">✍️ <div>'+(preview?'Their name is recorded with their answers.':d.about?'Answering as <b>'+esc(d.about.name)+'</b> · '+esc(roleOne(d.about.role))+'. <button class="link" onclick="history.back()">Change</button>':'Your name will be recorded with your answers'+(ME?' (<b>'+esc(ME.user.Name)+'</b>)':'')+'.')+'</div></div>';
   if(role && d.roleSpecific) h+='<div class="banner info">👤 <div>'+(preview?'They are':'You are')+' answering as <b>'+esc(ROLE_ONE[role]||role)+'</b>. Some sections are only for certain roles (subgroup coordinators, the main coordinator…). '+
     (qs.some(function(q){ return q.ShowForRoles!=='All'; })?'Sections for '+(preview?'this':'your')+' role are marked <span class="rtag">For '+esc(ROLE_PL[role]||role)+'</span>.':'The extra sections are for other roles, so '+(preview?'they':'you')+' only see the questions for everyone.')+'</div></div>';
   qs.forEach(function(q,i){
@@ -867,10 +961,16 @@ function renderForm(d,isPublic,preview){
     var tag=(a!=='All'&&(!q.Section||secAud[s]==='*'))?'<span class="rtag">For '+esc(rolesLabel(a))+'</span>':'';
     h+='<div class="qitem" id="qw'+i+'"><label class="ql"><span class="qn">'+n+'</span>'+esc(q.Question)+(q.Required?' <span class="req">*</span>':'')+tag+'</label>'+qInput(q,i)+'</div>';
   });
-  if(preview) h+='<button class="btn big ghost" onclick="questionsView(\''+esc(d.q.QID)+'\')">Close preview</button></div>';
-  else h+='<div id="fMsg" style="margin-top:14px"></div><button class="btn big" id="fBtn" onclick="submitForm('+(isPublic?'true':'false')+')">Submit my answers</button>'+
-    (isPublic?'':'<div style="text-align:center;margin-top:10px"><button class="link" onclick="go(\'forms\')">Cancel</button></div>')+'</div>';
+  if(preview) h+='<button class="btn big ghost" onclick="history.back()">Close preview</button></div>';
+  else h+='<div id="fMsg" style="margin-top:14px"></div><p class="muted" id="fSaved" style="margin-bottom:8px">Your answers are saved on this phone as you go.</p><button class="btn big" id="fBtn" onclick="submitForm('+(isPublic?'true':'false')+')">Submit my answers</button>'+
+    (isPublic?'':'<div style="text-align:center;margin-top:10px"><button class="link" onclick="go(\'forms\')">Cancel (your answers stay saved on this phone)</button></div>')+'</div>';
   if(isPublic) $('pMain').innerHTML=h; else show(h);
+  if(!preview){
+    var fc=(isPublic?$('pMain'):$('main')).querySelector('.formcard');
+    if(fc){ fc.oninput=draftSave; fc.onchange=draftSave; }
+    var restored=draftRestore();
+    if(restored&&$('fMsg')) $('fMsg').innerHTML=msg('Welcome back. '+restored+' answer'+(restored===1?' was':'s were')+' restored from this phone. Carry on where you stopped.','ok');
+  }
 }
 function opts(q){ return String(q.Options||'').split(';').map(function(s){return s.trim();}).filter(String); }
 function qInput(q,i){
@@ -908,16 +1008,54 @@ function submitForm(isPublic){
   d.questions.forEach(function(q,i){ var v=qValue(q,i); answers[q.QuestionID]=v; var w=$('qw'+i); var m=q.Required&&isEmpty(v); w.className='qitem'+(m?' miss':''); if(m&&missing===null) missing=i; });
   if(missing!==null){ $('fMsg').innerHTML=msg('Please answer the questions marked *','err'); $('qw'+missing).scrollIntoView({behavior:'smooth',block:'center'}); return; }
   $('fBtn').disabled=true; $('fBtn').textContent='Submitting…';
-  (isPublic?pcall('submitPublic',{QID:d.q.QID,answers:answers}):call('submit',{QID:d.q.QID,answers:answers})).then(function(r){
+  (isPublic?pcall('submitPublic',{QID:d.q.QID,answers:answers,about:d.about||null}):call('submit',{QID:d.q.QID,answers:answers})).then(function(r){
+    draftClear(d);
+    if(isPublic&&d.about){ var a=answeredHere(d.q.QID); a.push(d.about.name); store('answered:'+d.q.QID,a); store('about:'+d.q.QID,null); CACHE.another=false; }
     var done='<div class="card formcard" style="text-align:center;padding:44px 24px"><div style="font-size:54px">🙏</div><h2 style="font-size:26px;font-weight:800;margin:8px 0">Thank you</h2><p style="color:var(--ink2)">'+esc(r.message)+'</p>'+
       (isPublic?'':'<div class="row" style="justify-content:center;margin-top:18px"><button class="btn" onclick="go(\'home\')">Back to Home</button><button class="btn ghost" onclick="go(\'forms\')">Questionnaires</button></div>')+'</div>';
-    if(isPublic){ $('pMain').innerHTML=done; window.scrollTo(0,0); } else { show(done); call('questionnaires').then(function(qs){ setCounts(null,qs); }).catch(function(){}); }
+    if(isPublic){ $('pMain').innerHTML=done+(d.about?'<div style="text-align:center;margin-top:12px"><button class="link" style="color:#fff" onclick="CACHE.another=true;CACHE.about={};aboutView(CACHE.pub)">Answer for another person on this phone</button></div>':''); window.scrollTo(0,0); } else { show(done); call('questionnaires').then(function(qs){ setCounts(null,qs); }).catch(function(){}); }
   }).catch(function(e){ $('fBtn').disabled=false; $('fBtn').textContent='Submit my answers'; $('fMsg').innerHTML=msg(e.message||e,'err'); });
 }
 function publicForm(){
   pcall('getPublic',{QID:PUBLIC_QID}).then(function(d){
-    applyBrand(d.settings); renderForm(d,true);
+    applyBrand(d.settings); CACHE.pub=d;
+    if(d.q.Mode==='Named'){ aboutView(d); hPage('about',function(){ aboutView(CACHE.pub); }); }
+    else { renderForm(d,true); hPage('pubq',function(){ renderForm(CACHE.pub,true); },formDirty); }
   }).catch(function(e){ $('pMain').innerHTML='<div class="card formcard">'+msg(e.message||e,'err')+'</div>'; });
+}
+/* Open link, Named: "About you" comes first, then the questions for the chosen role. */
+function answeredHere(qid){ return load('answered:'+qid)||[]; }
+function aboutView(d){
+  if(!CACHE.about&&!CACHE.another) CACHE.about=load('about:'+d.q.QID)||{};
+  var ab=CACHE.about||{}, done=answeredHere(d.q.QID), mins=Math.max(1,Math.round(d.questions.filter(function(q){ return q.ShowForRoles==='All'; }).length*0.8));
+  var h='<div class="card formcard"><div class="eye2">Questionnaire</div><h2 style="font-size:28px;font-weight:800">'+esc(d.q.Title)+'</h2>';
+  if(d.q.Intro) h+='<p style="color:var(--ink2);margin-top:8px">'+esc(d.q.Intro).replace(/\n/g,'<br>')+'</p>';
+  if(d.q.Deadline) h+='<p style="margin-top:10px"><span class="due">Deadline: '+fmtDate(d.q.Deadline)+'</span></p>';
+  if(done.length && !CACHE.another){
+    $('pMain').innerHTML=h+'<div class="banner good">✅ <div><b>This phone has already sent answers</b> ('+done.map(esc).join(', ')+'). Thank you!</div></div>'+
+      '<button class="btn ghost big" onclick="CACHE.another=true;CACHE.about={};aboutView(CACHE.pub)">Someone else on this phone? Answer as another person</button></div>'; return;
+  }
+  h+='<div class="secbar"><span>About you</span><span class="secfor">Step 1 of 2</span></div>'+
+    '<div class="qitem"><label class="ql" for="abName"><span class="qn">1</span>Your full name <span class="req">*</span></label><input type="text" id="abName" maxlength="80" autocomplete="name" value="'+esc(ab.name||'')+'" placeholder="First and last name"></div>'+
+    '<div class="qitem"><div class="ql" style="font-weight:600;margin-bottom:8px"><span class="qn">2</span>Your role in JEGRUN <span class="req">*</span></div>'+
+      (d.roles||[]).map(function(r){ return '<label class="opt"><input type="radio" name="abRole" value="'+esc(r)+'"'+(ab.role===r?' checked':'')+'><span>'+esc(roleOne(r))+'</span></label>'; }).join('')+'</div>'+
+    '<div class="qitem"><label class="ql" for="abEmail"><span class="qn">3</span>Email <span class="muted">(optional)</span></label><input type="email" id="abEmail" maxlength="120" autocomplete="email" value="'+esc(ab.email||'')+'" placeholder="you@example.org"><div class="help muted" style="margin-top:6px">Only if you are happy for the audit team to contact you about your answers.</div></div>'+
+    '<div class="banner">✍️ <div>Your name and role are saved with your answers and seen by the audit team. Please do not include anyone\'s phone number or any passwords.</div></div>'+
+    '<div id="abMsg"></div><button class="btn big" onclick="aboutNext()">Continue to the questions →</button></div>';
+  $('pMain').innerHTML=h;
+}
+function aboutNext(){
+  var name=$('abName').value.replace(/\s+/g,' ').trim(), r=document.querySelector('input[name="abRole"]:checked'), em=$('abEmail').value.trim();
+  if(name.length<2){ $('abMsg').innerHTML=msg('Please write your full name.','err'); $('abName').focus(); return; }
+  if(!r){ $('abMsg').innerHTML=msg('Please choose your role.','err'); return; }
+  if(em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ $('abMsg').innerHTML=msg('Please check your email, or leave it empty.','err'); return; }
+  CACHE.about={name:name,role:r.value,email:em}; store('about:'+CACHE.pub.q.QID,CACHE.about);
+  pubQuestions(); hPage('pubq',pubQuestions,formDirty); window.scrollTo(0,0);
+}
+function pubQuestions(){
+  var d=CACHE.pub, role=CACHE.about.role;
+  var qs=d.questions.filter(function(q){ var a=String(q.ShowForRoles||'All'); return a==='All'||a.split(',').map(function(x){ return x.trim(); }).indexOf(role)>=0; });
+  renderForm({q:d.q,questions:qs,role:role,roleSpecific:d.questions.some(function(q){ return q.ShowForRoles!=='All'; })?1:0,about:CACHE.about},true);
 }
 
 /* ---------- content ---------- */
@@ -975,7 +1113,7 @@ function insightsView(){
   view([['insights']],function(r){
     var d=r[0]; CACHE.ins=d; CACHE.insTab=CACHE.insTab||'Overview';
     show(pageHead('Insights','Live figures from the questionnaires, content, sessions and tasks.','<span class="muted">Updated '+esc(d.generated)+'</span><button class="btn ghost sm no-print" onclick="window.print()">Print / PDF</button>')+
-      '<div class="tabs no-print" id="insTabs">'+['Overview','Questionnaires','Content','Tasks'].map(function(s){return '<button class="'+(s===CACHE.insTab?'on':'')+'" onclick="insTab(this,\''+s+'\')">'+s+'</button>';}).join('')+'</div><div id="insBody"></div>');
+      '<div class="tabs no-print" id="insTabs">'+['Overview','Questionnaires','Content'].concat(isViewer()?[]:['Tasks']).map(function(s){return '<button class="'+(s===CACHE.insTab?'on':'')+'" onclick="insTab(this,\''+s+'\')">'+s+'</button>';}).join('')+'</div><div id="insBody"></div>');
     insTab(Array.prototype.filter.call(document.querySelectorAll('#insTabs button'),function(b){return b.className==='on';})[0],CACHE.insTab);
   });
 }
@@ -1035,7 +1173,7 @@ function countList(arr,order){ var m={}; arr.forEach(function(a){ m[a]=(m[a]||0)
 
 function openResults(qid,tab){
   if(RS.qid!==qid) RS={qid:qid,tab:tab||'summary',role:'',sub:'',cmp:'',qi:0,ri:0,find:'',more:{}}; else if(tab) RS.tab=tab;
-  VIEW='insights'; VIEWSEQ++; closeModal(); buildNav(); topbar(); show('<div class="loading">Loading the answers…</div>');
+  VIEW='insights'; VIEWSEQ++; closeModal(); buildNav(); topbar(); hPage('res:'+qid,function(){ openResults(qid); }); show('<div class="loading">Loading the answers…</div>');
   view([['qAnalysis',{QID:qid}]],function(r){ CACHE.qa=r[0]; resultsRender(); });
 }
 function rsSet(k,v){ RS[k]=v; if(k!=='ri'&&k!=='qi'&&k!=='tab') RS.more={}; if(k==='role'||k==='sub') RS.ri=0; SOFT=true; try{ resultsRender(); } finally { SOFT=false; } }
@@ -1044,13 +1182,28 @@ function rsFiltered(d){
   var sq=subQ(d);
   return d.responses.filter(function(r){
     if(RS.role && r.role!==RS.role) return false;
-    if(RS.sub && !(r.subgroup===RS.sub || (sq && splitAns(r.a[sq.QuestionID]).indexOf(RS.sub)>=0))) return false;
+    if(RS.sub && !(splitAns(r.subgroup).indexOf(RS.sub)>=0 || (sq && splitAns(r.a[sq.QuestionID]).indexOf(RS.sub)>=0))) return false;
     return true; });
+}
+/* Expected vs answered. Open link: against subgroup sizes (Lists > SubgroupSize). Signed-in: against People. */
+function rsProgress(d,rows){
+  var sizes=d.sizes||{};
+  if(d.openLink && Object.keys(sizes).length){
+    var keys=RS.sub?[RS.sub]:Object.keys(sizes), exp=keys.reduce(function(n,k){ return n+(sizes[k]||0); },0), seen={};
+    rows.forEach(function(r){ seen[(r.name||r.id).toLowerCase()]=1; });
+    var done=Object.keys(seen).length; return {exp:exp, done:done, pend:Math.max(0,exp-done), bySize:true};
+  }
+  var ppl=rsPeople(d), dn=ppl.filter(function(p){ return p.done; }).length; return {exp:ppl.length, done:dn, pend:ppl.length-dn};
+}
+function subCounts(d,rows){
+  var sq=subQ(d), m={};
+  rows.forEach(function(r){ var ks=sq?splitAns(r.a[sq.QuestionID]):[]; if(!ks.length) ks=splitAns(r.subgroup); ks.forEach(function(k){ m[k]=(m[k]||0)+1; }); });
+  return m;
 }
 function rsPeople(d){ return d.people.filter(function(p){ return (!RS.role||p.role===RS.role)&&(!RS.sub||p.subgroup===RS.sub); }); }
 function rsGroups(d,rows){
   if(RS.cmp==='role'){ var m={}; rows.forEach(function(r){ var k=r.role||'(anonymous)'; (m[k]=m[k]||[]).push(r); }); return m; }
-  if(RS.cmp==='sub'){ var sq=subQ(d), m2={}; rows.forEach(function(r){ var ks=sq?splitAns(r.a[sq.QuestionID]):[]; if(!ks.length) ks=[r.subgroup||'(no subgroup)']; ks.forEach(function(k){ (m2[k]=m2[k]||[]).push(r); }); }); return m2; }
+  if(RS.cmp==='sub'){ var sq=subQ(d), m2={}; rows.forEach(function(r){ var ks=sq?splitAns(r.a[sq.QuestionID]):[]; if(!ks.length) ks=splitAns(r.subgroup); if(!ks.length) ks=['(no subgroup)']; ks.forEach(function(k){ (m2[k]=m2[k]||[]).push(r); }); }); return m2; }
   return null;
 }
 function sawQ(x,r){ var a=String(x.ShowForRoles||'All'); return a==='All'||!r.role||a.split(',').map(trimS).indexOf(r.role)>=0; }
@@ -1148,9 +1301,12 @@ function qCard(x,i,rows,full){
 
 /* key points and per-day */
 function keyPoints(d,rows){
-  var pts=[], exp=rsPeople(d), doneN=exp.filter(function(p){ return p.done; }).length;
-  if(exp.length) pts.push('📬 <b>'+doneN+' of '+exp.length+'</b> people expected have answered ('+pct(doneN,exp.length)+'%).');
-  var by={}; exp.forEach(function(p){ var k=p.subgroup||'No subgroup'; by[k]=by[k]||{n:0,d:0}; by[k].n++; if(p.done) by[k].d++; });
+  var pts=[], PG=rsProgress(d,rows), exp=rsPeople(d);
+  if(PG.exp) pts.push('📬 <b>'+PG.done+' of '+PG.exp+'</b> '+(PG.bySize?'leaders (by subgroup size)':'people expected')+' have answered ('+pct(PG.done,PG.exp)+'%).');
+  var dups=rows.filter(function(r){ return r.dup; }).length; if(dups) pts.push('⚠️ <b>'+dups+'</b> responses share a name with another response. Check them in Individual.');
+  var by={};
+  if(PG.bySize){ var sc=subCounts(d,rows); Object.keys(d.sizes).forEach(function(k){ by[k]={n:d.sizes[k],d:Math.min(sc[k]||0,d.sizes[k])}; }); }
+  else exp.forEach(function(p){ var k=p.subgroup||'No subgroup'; by[k]=by[k]||{n:0,d:0}; by[k].n++; if(p.done) by[k].d++; });
   var low=Object.keys(by).filter(function(k){ return by[k].n>=2&&by[k].d<by[k].n; }).sort(function(a,b){ return by[a].d/by[a].n-by[b].d/by[b].n; })[0];
   if(low) pts.push('⏳ Lowest response: <b>'+esc(low)+'</b> ('+by[low].d+' of '+by[low].n+').');
   d.questions.forEach(function(x){ var o=qStats(x,rows); if(o.answered<2) return;
@@ -1176,14 +1332,14 @@ function perDay(rows){
 function resultsRender(){
   var d=CACHE.qa; if(!d) return;
   var rows=rsFiltered(d), anon=d.q.Mode==='Anonymous', roles=[], subs=[];
-  d.people.concat(d.responses).forEach(function(p){ if(p.role&&roles.indexOf(p.role)<0) roles.push(p.role); if(p.subgroup&&subs.indexOf(p.subgroup)<0) subs.push(p.subgroup); });
+  d.people.concat(d.responses).forEach(function(p){ if(p.role&&roles.indexOf(p.role)<0) roles.push(p.role); splitAns(p.subgroup).forEach(function(g){ if(subs.indexOf(g)<0) subs.push(g); }); });
   (ME.lists.Subgroups||[]).forEach(function(s){ if(subs.indexOf(s)<0) subs.push(s); }); subs.sort();
   roles.sort(function(a,b){ return ROLE_ORDER.indexOf(a)-ROLE_ORDER.indexOf(b); });
-  var exp=rsPeople(d), doneN=exp.filter(function(p){ return p.done; }).length, pend=exp.length-doneN;
+  var PG=rsProgress(d,rows), exp={length:PG.exp}, doneN=PG.done, pend=PG.pend;
   var tabs=[['summary','Summary'],['question','Question'],['individual','Individual'],['pending','<span class="tl">Not answered</span><span class="ts">Pending</span>'+(pend?' ('+pend+')':'')]];
   var h='<button class="btn ghost sm no-print" onclick="CACHE.insTab=\'Questionnaires\';go(\'insights\')" style="margin-bottom:14px">← All questionnaires</button>'+
     '<div class="headrow"><div class="pagehead"><div class="eye2">Results · '+esc(d.q.QID)+' · '+esc(d.q.Mode)+' · '+(d.q.Open==='Y'?'Open':'Closed')+'</div><h2>'+esc(d.q.Title)+'</h2>'+
-    '<p><b>'+rows.length+'</b> response'+(rows.length===1?'':'s')+(RS.role||RS.sub?' match the filters (of '+d.responses.length+')':'')+(exp.length?' · '+doneN+' of '+exp.length+' expected have answered':'')+' · updated '+esc(d.generated)+'</p></div>'+
+    '<p><b>'+rows.length+'</b> response'+(rows.length===1?'':'s')+(RS.role||RS.sub?' match the filters (of '+d.responses.length+')':'')+(exp.length?' · '+doneN+' of '+exp.length+(PG.bySize?' leaders (subgroup sizes)':' expected')+' have answered':'')+' · updated '+esc(d.generated)+'</p></div>'+
     '<div class="row no-print">'+(d.canEdit?'<button class="btn ghost sm" onclick="exportQ()">Export to Sheet</button>':'')+(d.canEdit&&impactSource(d)?'<button class="btn ghost sm" onclick="impactFrom()">Add figures to Impact</button>':'')+
     '<button class="btn ghost sm" onclick="window.print()">Print / PDF</button></div></div>'+
     (exp.length?'<div class="pbar" title="'+pct(doneN,exp.length)+'% answered"><i style="width:'+pct(doneN,exp.length)+'%"></i></div>':'')+
@@ -1197,7 +1353,7 @@ function resultsRender(){
   if(RS.tab==='summary') h+=rsSummary(d,rows);
   else if(RS.tab==='question') h+=rsQuestion(d,rows);
   else if(RS.tab==='individual') h+=rsIndividual(d,rows,anon);
-  else h+=rsPending(d,exp);
+  else h+=rsPending(d,rsPeople(d),rows);
   show(h);
 }
 function rsSummary(d,rows){
@@ -1223,11 +1379,13 @@ function rsQuestion(d,rows){
 }
 function rsIndividual(d,rows,anon){
   if(!rows.length) return '<div class="card"><div class="empty">No responses to show.</div></div>';
-  var i=Math.max(0,Math.min(RS.ri,rows.length-1)), r=rows[i], sec=null, nm=function(x){ return anon||!x.name?'Anonymous response':x.name; };
+  var i=Math.max(0,Math.min(RS.ri,rows.length-1)), r=rows[i], sec=null, nm=function(x){ return anon?'Anonymous response':!x.name?'Response '+x.id:x.name; };
   var h='<div class="navq card no-print"><button class="btn ghost" '+(i<=0?'disabled':'')+' onclick="rsSet(\'ri\','+(i-1)+')" aria-label="Previous response">◀</button>'+
-    '<select onchange="rsSet(\'ri\',+this.value)" aria-label="Choose a response">'+rows.map(function(x,k){ return '<option value="'+k+'"'+(k===i?' selected':'')+'>'+(k+1)+' of '+rows.length+' · '+esc(nm(x))+'</option>'; }).join('')+'</select>'+
+    '<select onchange="rsSet(\'ri\',+this.value)" aria-label="Choose a response">'+rows.map(function(x,k){ return '<option value="'+k+'"'+(k===i?' selected':'')+'>'+(k+1)+' of '+rows.length+' · '+esc(nm(x))+(x.dup?' ⚠':'')+'</option>'; }).join('')+'</select>'+
     '<button class="btn ghost" '+(i>=rows.length-1?'disabled':'')+' onclick="rsSet(\'ri\','+(i+1)+')" aria-label="Next response">▶</button></div>';
-  h+='<div class="card formcard"><div class="eye2">Response '+(i+1)+' of '+rows.length+'</div><h3 style="font-size:22px">'+esc(nm(r))+'</h3><p class="muted" style="margin-bottom:6px">'+(r.role?esc(ROLE_ONE[r.role]||r.role)+' · ':'')+(r.subgroup?esc(r.subgroup)+' · ':'')+'Submitted '+esc(r.submitted)+'</p>';
+  h+='<div class="card formcard"><div class="chead"><div><div class="eye2">Response '+(i+1)+' of '+rows.length+'</div><h3 style="font-size:22px">'+esc(nm(r))+'</h3><p class="muted" style="margin-bottom:6px">'+(r.role?esc(ROLE_ONE[r.role]||r.role)+' · ':'')+(r.subgroup?esc(r.subgroup)+' · ':'')+'Submitted '+esc(r.submitted)+'</p></div>'+
+    (d.canDelete?'<button class="btn danger sm no-print" onclick="deleteResp(\''+esc(r.id)+'\')">Delete response</button>':'')+'</div>'+
+    (r.dup?'<div class="banner pv">⚠️ <div>Another response has the same name. If it is the same person answering twice, delete the one you do not want to keep.</div></div>':'');
   d.questions.forEach(function(x,k){ if(!sawQ(x,r)) return;
     if(x.Section&&x.Section!==sec){ sec=x.Section; h+='<div class="secbar"><span>'+esc(sec)+'</span></div>'; }
     var v=r.a[x.QuestionID]||'', disp;
@@ -1238,15 +1396,25 @@ function rsIndividual(d,rows,anon){
     h+='<div class="qitem"><div class="ql" style="font-weight:600;margin-bottom:6px"><span class="qn">'+(k+1)+'</span>'+esc(x.Question)+'</div>'+disp+'</div>'; });
   return h+'</div>';
 }
-function rsPending(d,exp){
+function rsPending(d,exp,rows){
+  var bySize='';
+  if(d.openLink && Object.keys(d.sizes||{}).length){
+    var sc=subCounts(d,rows||[]), keys=Object.keys(d.sizes).sort(), tot=0, totD=0;
+    bySize='<div class="card"><div class="chead"><div><h3>Answers per subgroup</h3><div class="sub" style="margin:0">People answer through the open link without signing in, so answers are counted against each subgroup\'s size (Lists tab, SubgroupSize). Someone in two subgroups counts in both.</div></div>'+
+      (d.canEdit?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>'+
+      keys.map(function(k){ var n=d.sizes[k], a=Math.min(sc[k]||0,n); tot+=n; totD+=a; var c=a>=n?'#34d399':a/n>=0.5?'#fbbf24':'#f87171';
+        return '<div class="minibar"><span>'+esc(k)+'</span><div class="b"><i style="width:'+pct(a,n)+'%;background:'+c+'"></i></div><span class="n">'+a+' / '+n+'</span></div>'; }).join('')+
+      '<p class="muted" style="margin-top:8px">Total <b>'+totD+' of '+tot+'</b>'+(Object.keys(sc).filter(function(k){ return !d.sizes[k]; }).length?' · Subgroups without a size: '+Object.keys(sc).filter(function(k){ return !d.sizes[k]; }).map(esc).join(', '):'')+'</p></div>';
+  }
   var pend=exp.filter(function(p){ return !p.done; }), by={};
   pend.forEach(function(p){ var k=p.subgroup||'No subgroup'; (by[k]=by[k]||[]).push(p); });
-  var h='<div class="card"><div class="chead"><div><h3>'+pend.length+' not answered yet</h3><div class="sub" style="margin:0">'+(exp.length-pend.length)+' of '+exp.length+' expected have answered'+
+  if(bySize&&!pend.length) return bySize;
+  var h=bySize+'<div class="card"><div class="chead"><div><h3>'+pend.length+' '+(bySize?'people on the People tab':'')+' not answered yet</h3><div class="sub" style="margin:0">'+(exp.length-pend.length)+' of '+exp.length+' expected have answered'+
     (d.q.PublicLink==='Y'?'. Answers through the public link are anonymous, so they are not counted here.':'.')+'</div></div>'+
-    (pend.length?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>';
+    (pend.length&&d.canEdit&&!bySize?'<button class="btn wa no-print" onclick="remindWA()">'+WA_IC+'Remind on WhatsApp</button>':'')+'</div>';
   if(!pend.length) h+='<div class="empty">Everyone expected has answered. 🙏</div>';
   h+=Object.keys(by).sort().map(function(k){ return '<div class="pgroup"><b>'+esc(k)+'</b> <span class="muted">('+by[k].length+')</span><div class="row" style="gap:6px;margin-top:6px">'+
-    by[k].map(function(p){ return '<span class="tag">'+esc(p.name)+' · '+esc(ROLE_ONE[p.role]||p.role)+'</span>'; }).join('')+'</div></div>'; }).join('');
+    by[k].map(function(p){ return '<span class="tag">'+(p.name?esc(p.name)+' · ':'')+esc(ROLE_ONE[p.role]||p.role)+'</span>'; }).join('')+'</div></div>'; }).join('');
   return h+'</div>';
 }
 
@@ -1259,13 +1427,28 @@ function remindWA(){
   remindBuild();
 }
 function remindBuild(){
-  var d=CACHE.qa, exp=rsPeople(d), pend=exp.filter(function(p){ return !p.done; }), by={};
+  var d=CACHE.qa;
+  if(d.openLink && Object.keys(d.sizes||{}).length){
+    var sc=subCounts(d,rsFiltered(d)), link=(d.url||ME.url||'')+'?q='+d.q.QID;
+    $('rmN').parentNode.style.display='none';
+    var t2='*'+d.q.Title+'*\n\nGrace and peace, leaders. Thank you to everyone who has answered! 🙏\n'+(d.q.Deadline?'\nPlease answer by *'+fmtDate(d.q.Deadline)+'*. ':'\nPlease answer as soon as you can. ')+'It takes a few minutes and helps us serve this generation better.\n\n*Answers so far per subgroup:*'+
+      Object.keys(d.sizes).sort().map(function(k){ var n=d.sizes[k], a=Math.min(sc[k]||0,n); return '\n'+(a>=n?'✅ ':'')+k+': '+a+' of '+n; }).join('')+
+      '\n\n👉 Answer here (no sign-in needed):\n'+link+'\nFill in your name and role, then the questions. Your answers save on your phone as you go.';
+    $('waT').value=t2; waCount(); return;
+  }
+  var exp=rsPeople(d), pend=exp.filter(function(p){ return !p.done; }), by={};
   pend.forEach(function(p){ var k=p.subgroup||'No subgroup'; (by[k]=by[k]||[]).push(p.name); });
   var t='*Reminder: '+d.q.Title+'*\n\nGrace and peace, everyone. '+(exp.length-pend.length)+' of '+exp.length+' have answered so far. Thank you to all who have! 🙏\n'+
     (d.q.Deadline?'\nPlease answer by *'+fmtDate(d.q.Deadline)+'*. ':'\nPlease answer as soon as you can. ')+'Your answers help us serve this generation better.\n';
   if($('rmN').value==='group'&&pend.length) t+='\n*Still waiting for:*'+Object.keys(by).sort().map(function(k){ return '\n_'+k+'_: '+by[k].join(', '); }).join('')+'\n';
   t+='\n👉 Open the app: '+(d.url||ME.url||'')+'\nSign in with your email and access code, then tap *Questionnaires*.';
   $('waT').value=t; waCount();
+}
+function deleteResp(id){
+  var d=CACHE.qa, r=d.responses.filter(function(x){ return x.id===id; })[0]||{};
+  uiConfirm('Delete this response?','All answers in '+(r.name?r.name+'\'s response':'this response')+' will be removed from the results. A copy is kept in the "Deleted responses" tab of the Sheet, so it can be put back by hand if needed.','Delete response',function(){
+    call('deleteResponse',{QID:d.q.QID,ResponseID:id}).then(function(x){ toast('Response deleted ('+x.answers+' answers)'); openResults(d.q.QID,'individual'); }).catch(function(e){ uiAlert('Could not delete',e.message||e); });
+  },true);
 }
 function exportQ(){
   call('exportResponses',{QID:CACHE.qa.q.QID}).then(function(r){
@@ -1315,15 +1498,15 @@ function loadRecQ(){
 /* ---------- admin ---------- */
 function adminView(sub){
   if(sub) CACHE.adminSub=sub;
+  if(CACHE.adminSub==='Log') return logView();
   view([['adminData']],function(r){
     var d=r[0]; CACHE.admin=d; sub=CACHE.adminSub||'People';
     var counts={People:d.people.length,Tasks:d.tasks.length,Questionnaires:d.questionnaires.length,Settings:''};
-    var h=pageHead('Admin','Manage who can sign in, the task plan, questionnaires and settings.')+
-      '<div class="tabs">'+['People','Tasks','Questionnaires','Settings'].map(function(s){ return '<button class="'+(s===sub?'on':'')+'" onclick="SOFT=true;adminView(\''+s+'\');SOFT=false">'+s+(counts[s]!==''?'<b>'+counts[s]+'</b>':'')+'</button>'; }).join('')+'</div>';
+    var h=adminHead(sub,counts);
     if(sub==='People'){
       h+='<div class="headrow" style="margin-bottom:12px"><p class="muted grow">People sign in with their email and access code. Use <b>Share</b> to copy a ready message and send it privately.</p><button class="btn" onclick="editPerson()">+ Add person</button></div>'+
         rt([['Name','ttl'],['Email'],['Role'],['Subgroup'],['Code'],['Active'],['','act']], d.people.map(function(p,i){ var on=p.Active==='Y';
-          var row=['<span class="avatar">'+esc(initials(p.Name))+'</span><b>'+esc(p.Name)+'</b>',esc(p.Email),'<span class="rolepill">'+esc(p.Role)+'</span>',esc(p.Subgroup),'<span class="code">'+esc(p.AccessCode)+'</span>','<span class="status '+(on?'st-ok':'')+'">'+(on?'Active':'Not active')+'</span>',
+          var row=['<span class="avatar">'+esc(initials(p.Name))+'</span><b>'+esc(p.Name)+'</b>',esc(p.Email),'<span class="rolepill">'+esc(roleOne(p.Role))+'</span>',esc(p.Subgroup),'<span class="code">'+esc(p.AccessCode)+'</span>','<span class="status '+(on?'st-ok':'')+'">'+(on?'Active':'Not active')+'</span>',
             '<span style="white-space:nowrap"><button class="btn ghost sm" onclick="editPerson('+i+')">Edit</button> <button class="btn sm" onclick="shareCode('+i+')">Share</button></span>'];
           if(!on) row.style='opacity:.6'; return row; }));
     }
@@ -1339,8 +1522,8 @@ function adminView(sub){
       h+='<div class="headrow" style="margin-bottom:12px"><p class="muted grow">Open or close questionnaires, set Named or Anonymous, edit the questions and preview them as each role.</p><button class="btn" onclick="editQn()">+ New questionnaire</button></div><div class="qgrid">'+
         d.questionnaires.map(function(q,i){ var open=q.Open==='Y';
           return '<div class="qc"><div class="row" style="justify-content:space-between"><span class="idc">'+esc(q.QID)+'</span><span class="status '+(open?'st-ok':'')+'">'+(open?'● Open':'Closed')+'</span></div><div class="qt">'+esc(q.Title)+'</div>'+
-          '<div class="row" style="gap:6px"><span class="ktag'+(q.Mode==='Anonymous'?' anon':'')+'">'+esc(q.Mode)+'</span><span class="tag">For: '+esc(rolesLabel(q.Audience))+'</span>'+(q.PublicLink==='Y'?'<span class="tag">Public link</span>':'')+(q.Deadline?'<span class="due">Due '+fmtDate(q.Deadline)+'</span>':'')+'</div>'+
-          (q.PublicLink==='Y'&&d.url?'<div class="muted" style="word-break:break-all;background:#f6f7fc;border-radius:8px;padding:7px 9px">'+esc(d.url+'?q='+q.QID)+'</div>':'')+
+          '<div class="row" style="gap:6px"><span class="ktag'+(q.Mode==='Anonymous'?' anon':'')+'">'+esc(q.Mode)+'</span><span class="tag">For: '+esc(rolesLabel(q.Audience))+'</span>'+(q.PublicLink==='Y'?'<span class="tag">Open link'+(q.Mode==='Named'?' · About you':'')+'</span>':'')+(q.Deadline?'<span class="due">Due '+fmtDate(q.Deadline)+'</span>':'')+'</div>'+
+          (q.PublicLink==='Y'&&d.url?'<div class="muted" style="word-break:break-all;background:#f6f7fc;border-radius:8px;padding:7px 9px">'+esc(d.url+'?q='+q.QID)+'<br><button class="link" onclick="shareQLink('+i+')">Share this link on WhatsApp</button></div>':'')+
           '<div class="foot"><button class="btn ghost sm" onclick="editQn('+i+')">Settings</button><button class="btn ghost sm" onclick="openResults(\''+q.QID+'\')">Results</button><button class="btn sm" onclick="questionsView(\''+q.QID+'\')">Questions & preview →</button></div></div>'; }).join('')+'</div>';
     }
     if(sub==='Settings'){
@@ -1352,11 +1535,46 @@ function adminView(sub){
     show(h);
   });
 }
+function adminHead(sub,counts){
+  counts=counts||{};
+  return pageHead('Admin','Manage who can sign in, the task plan, questionnaires and settings, and see who did what.')+
+    '<div class="tabs">'+['People','Tasks','Questionnaires','Settings','Log'].map(function(s){ return '<button class="'+(s===sub?'on':'')+'" onclick="SOFT=true;adminView(\''+s+'\');SOFT=false">'+s+(counts[s]!==undefined&&counts[s]!==''?'<b>'+counts[s]+'</b>':'')+'</button>'; }).join('')+'</div>';
+}
+var LOGF={who:'',act:'',find:'',n:100};
+function logView(){
+  view([['logData']],function(r){ CACHE.log=r[0]; logRender(); });
+}
+function logRender(){
+  var L=CACHE.log||[], whos=[], acts=[];
+  L.forEach(function(x){ if(x.who&&whos.indexOf(x.who)<0) whos.push(x.who); if(acts.indexOf(x.action)<0) acts.push(x.action); }); whos.sort(); acts.sort();
+  var f=LOGF.find.toLowerCase(), rows=L.filter(function(x){ return (!LOGF.who||x.who===LOGF.who)&&(!LOGF.act||x.action===LOGF.act)&&(!f||(x.who+' '+x.action+' '+x.details).toLowerCase().indexOf(f)>=0); });
+  var set=function(k,v){ return 'LOGF.'+k+'='+v+';LOGF.n=100;SOFT=true;logRender();SOFT=false'; };
+  show(adminHead('Log')+'<p class="muted" style="margin-bottom:12px">Who did what, newest first: sign-ins, saves, deletes, answers, exports and viewer visits. Access codes are never written here, and anonymous answers are logged without a name or time. The full log is the <b>Log</b> tab in the Sheet.</p>'+
+    '<div class="tools"><select onchange="'+set('who','this.value')+'" aria-label="Who"><option value="">Everyone</option>'+options(whos,LOGF.who)+'</select>'+
+    '<select onchange="'+set('act','this.value')+'" aria-label="Action"><option value="">All actions</option>'+options(acts,LOGF.act)+'</select>'+
+    '<input type="search" placeholder="Search the log" value="'+esc(LOGF.find)+'" onchange="'+set('find','this.value')+'" style="flex:1 1 180px;width:auto"><span class="muted">'+rows.length+' entries</span></div>'+
+    (rows.length?rt([['Time'],['Who','ttl'],['Role'],['Action'],['Details','wrap']], rows.slice(0,LOGF.n).map(function(x){
+      return ['<span style="white-space:nowrap">'+esc(x.t)+'</span>','<b>'+esc(x.who||'—')+'</b>',x.role?esc(roleOne(x.role)):'',
+        '<span class="status '+(/Delete|Failed/.test(x.action)?'st-od':/Answered/.test(x.action)?'st-ok':/Opened/.test(x.action)?'':'st-in')+'">'+esc(x.action)+'</span>',esc(x.details)]; }))+
+      (rows.length>LOGF.n?'<button class="btn ghost" onclick="LOGF.n+=100;SOFT=true;logRender();SOFT=false" style="margin-top:12px">Show more ('+(rows.length-LOGF.n)+' more)</button>':'')
+    :'<div class="card"><div class="empty">Nothing in the log yet.</div></div>'));
+}
+var ROLE_CODES=['Lead','Coordinator','Member','Team','Admin','Viewer'];
 function settingInput(s,i){
   var v=s.Value===undefined?'':String(s.Value);
   if(s.Key==='BRAND_COLOR') return '<div class="row"><input type="color" id="set'+i+'c" value="'+esc(/^#[0-9a-f]{6}$/i.test(v)?v:'#c8202b')+'" oninput="$(\'set'+i+'\').value=this.value"><input type="text" id="set'+i+'" value="'+esc(v)+'" style="max-width:160px" oninput="if(/^#[0-9a-f]{6}$/i.test(this.value))$(\'set'+i+'c\').value=this.value"></div>';
   if(s.Key==='LOGO_STYLE') return '<select id="set'+i+'">'+options(['white','original'],v||'white')+'</select>';
   if(/_CAN_SEE_/.test(s.Key)) return '<select id="set'+i+'">'+options(['Y','N'],v||'N')+'</select>';
+  if(s.Key==='VIEWER_SEES_NAMES') return '<select id="set'+i+'">'+options(['N','Y'],v||'N')+'</select>';
+  if(s.Key==='VIEWER_CODE') return '<div class="row"><input type="text" id="set'+i+'" value="'+esc(v)+'" style="max-width:220px;text-transform:uppercase;letter-spacing:.1em;font-weight:700" placeholder="Off">'+
+    '<button class="btn ghost sm" onclick="$(\'set'+i+'\').value=newViewerCode()">Make a code</button><button class="btn ghost sm" onclick="$(\'set'+i+'\').value=\'\'">Switch off</button>'+
+    (v?'<button class="btn wa sm" onclick="shareViewer(\''+esc(v)+'\')">'+WA_IC+'Share</button>':'')+'</div>';
+  if(s.Key==='ROLE_NAMES'){ var m=ME.settings.ROLE_NAMES||{};
+    return '<input type="hidden" id="set'+i+'" value="'+esc(v)+'"><div class="rnames">'+
+      ROLE_CODES.map(function(c){ var x=m[c]||{one:roleOne(c),many:ROLE_PL[c]||roleOne(c)};
+        return '<div class="rn"><span class="idc">'+c+'</span><input type="text" id="rn_'+c+'_1" value="'+esc(x.one)+'" maxlength="40" aria-label="'+c+': name for one person" placeholder="One person"><input type="text" id="rn_'+c+'_2" value="'+esc(x.many)+'" maxlength="40" aria-label="'+c+': name for the group" placeholder="The group"></div>'; }).join('')+
+      '</div><div class="help">Left: the name for one person (e.g. Shepherd). Right: the name for the group (e.g. Shepherds).</div>';
+  }
   if(s.Key==='WELCOME'||s.Key==='LOGIN_TEXT') return '<textarea id="set'+i+'" style="min-height:70px">'+esc(v)+'</textarea>';
   return '<input type="text" id="set'+i+'" value="'+esc(v)+'">';
 }
@@ -1364,7 +1582,7 @@ function editPerson(i){
   var d=CACHE.admin, p=i===undefined?{Active:'Y',Role:'Member'}:d.people[i];
   formModal(i===undefined?'Add person':'Edit person',[
     {k:'Name',l:'Full name',req:1},{k:'Email',l:'Email (used to sign in)',t:'email'},
-    {k:'Role',l:'Role',t:'select',o:d.roles,half:1,help:'Admin: everything · Team: audit team · Lead: main coordinator · Coordinator: subgroup coordinator · Member: shepherd/member'},
+    {k:'Role',l:'Role',t:'select',o:d.roles,labels:d.roles.map(roleOne),half:1,help:roleOne('Admin')+': everything · '+roleOne('Team')+': audit team pages · '+roleOne('Lead')+', '+roleOne('Coordinator')+', '+roleOne('Member')+': their own tasks and questionnaires'},
     {k:'Active',l:'Active (can sign in)',t:'select',o:['Y','N'],half:1},
     {k:'Subgroup',l:'Subgroup',t:'select',o:ME.lists.Subgroups,blank:1}
   ],p,function(v){ if(p.PersonID) v.PersonID=p.PersonID; return call('savePerson',v); },
@@ -1381,25 +1599,31 @@ function editTask(i){
   var ppl=d.people.filter(function(p){return p.Active==='Y'||p.PersonID===t.OwnerID;});
   formModal(i===undefined?'Add task':'Edit task '+t.TaskID,[
     {k:'Task',l:'Task',t:'textarea',req:1},{k:'Workstream',l:'Workstream',t:'select',o:ME.lists.Workstreams,blank:1},
-    {k:'OwnerID',l:'Owner',t:'select',o:ppl.map(function(p){return p.PersonID;}),labels:ppl.map(function(p){return p.Name+' ('+p.Role+')';}),blank:1},
+    {k:'OwnerID',l:'Owner',t:'select',o:ppl.map(function(p){return p.PersonID;}),labels:ppl.map(function(p){return p.Name+' ('+roleOne(p.Role)+')';}),blank:1},
     {k:'Support',l:'Working with (names, optional)'},{k:'Due',l:'Due date',t:'date',half:1},
     {k:'Status',l:'Status',t:'select',o:ME.lists.TaskStatuses,half:1},{k:'Notes',l:'Notes',t:'textarea'}
   ],t,function(v){ if(t.TaskID) v.TaskID=t.TaskID; return call('saveTask',v); },
   t.TaskID?{label:'Delete task',danger:1,fn:function(){ uiConfirm('Delete this task?',t.Task,'Delete',function(){ call('deleteTask',{TaskID:t.TaskID}).then(function(){ closeModal(); adminView('Tasks'); toast('Task deleted'); }).catch(function(e){uiAlert('Could not delete',e.message||e);}); },true); }}:null);
 }
+function shareQLink(i){
+  var q=CACHE.admin.questionnaires[i], link=CACHE.admin.url+'?q='+q.QID;
+  var t='*'+q.Title+'*\n\nGrace and peace! Please take a few minutes to answer this questionnaire for our review'+(q.Deadline?' by *'+fmtDate(q.Deadline)+'*':'')+'. Your answers help us serve this generation better. 🙏\n\n👉 '+link+'\n\nNo sign-in needed.'+(q.Mode==='Named'?' Fill in your name and role first, then the questions for your role.':' Your answers are anonymous.')+' Your answers save on your phone as you go.';
+  modal('Share the questionnaire link','<div class="field"><label for="waT">Message (you can edit it)</label><textarea id="waT" style="min-height:220px;font-size:14px" oninput="waCount()">'+esc(t)+'</textarea><div class="help" id="waN"></div></div>'+
+    '<div class="row"><button class="btn wa" onclick="waOpen()">'+WA_IC+'Open WhatsApp</button><button class="btn ghost" onclick="waCopy()">Copy message</button></div>',null,null); waCount();
+}
 function editQn(i){
   var d=CACHE.admin, q=i===undefined?{Mode:'Named',Audience:'All',Open:'N',PublicLink:'N'}:d.questionnaires[i];
   formModal(i===undefined?'New questionnaire':'Questionnaire settings',[
     {k:'Title',l:'Title',req:1},{k:'Intro',l:'Introduction shown at the top',t:'textarea'},
-    {k:'Mode',l:'Names',t:'select',o:['Named','Anonymous'],half:1,help:'Named: the person\'s name is saved with the answers (sign-in required). Anonymous: no name or email is saved.'},
+    {k:'Mode',l:'Names',t:'select',o:['Named','Anonymous'],half:1,help:'Named: the person\'s name and role are saved with the answers. Anonymous: nothing about the person is saved.'},
     {k:'Deadline',l:'Deadline',t:'date',half:1},
     {k:'Audience',l:'Who can answer',t:'roles',help:'Choose All, or tick the roles that should see this questionnaire.'},
-    {k:'PublicLink',l:'Public link (anyone with the link, no sign-in)',t:'select',o:['N','Y'],half:1,help:'Public questionnaires are always anonymous.'},
+    {k:'PublicLink',l:'Open link (no sign-in needed)',t:'select',o:['N','Y'],half:1,help:'Y: anyone with the link can answer without signing in. Named: they first give their name, role and (optional) email, then get the questions for their role. Anonymous: nothing about them is saved.'},
     {k:'Open',l:'Open for answers',t:'select',o:['N','Y'],half:1}
   ],q,function(v){ if(q.QID) v.QID=q.QID; return call('saveQuestionnaire',v); });
 }
 function questionsView(qid){
-  VIEW='admin'; VIEWSEQ++;
+  VIEW='admin'; VIEWSEQ++; hPage('qs:'+qid,function(){ questionsView(qid); });
   var q=(CACHE.admin&&CACHE.admin.questionnaires||[]).filter(function(x){return x.QID===qid;})[0]||{QID:qid,Title:qid};
   view([['questions',{QID:qid}]],function(r){
     var qs=r[0]; CACHE.qs=qs; CACHE.qid=qid;
@@ -1427,9 +1651,18 @@ function editQuestion(i){
   ],x,function(v){ v.QID=x.QID; if(x.QuestionID) v.QuestionID=x.QuestionID; return call('saveQuestion',v).then(function(){ questionsView(x.QID); }); },
   x.QuestionID?{label:'Delete',danger:1,fn:function(){ uiConfirm('Delete this question?','If it already has answers it will be hidden instead.','Delete',function(){ call('deleteQuestion',{QuestionID:x.QuestionID}).then(function(m){ closeModal(); questionsView(x.QID); toast(m); }).catch(function(e){uiAlert('Could not delete',e.message||e);}); },true); }}:null, true);
 }
+function newViewerCode(){ var c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', o=''; for(var k=0;k<8;k++) o+=c.charAt(Math.floor(Math.random()*c.length)); return o; }
+function shareViewer(code){
+  var t='*'+ME.settings.APP_TITLE+': results*\n\nGrace and peace. You can now see the questionnaire results (read-only).\n\n1. Open: '+(ME.url||'')+'\n2. Tap *Use the viewer code*\n3. Enter the code: *'+code+'*\n\nPlease do not share this code outside the leadership.';
+  modal('Share viewer access','<div class="field"><label for="waT">Message (you can edit it)</label><textarea id="waT" style="min-height:220px;font-size:14px" oninput="waCount()">'+esc(t)+'</textarea><div class="help" id="waN"></div></div>'+
+    '<div class="row"><button class="btn wa" onclick="waOpen()">'+WA_IC+'Open WhatsApp</button><button class="btn ghost" onclick="waCopy()">Copy message</button></div>',null,null); waCount();
+}
 function saveSettings(){
-  var v={}; CACHE.admin.settings.forEach(function(s,i){ v[s.Key]=$('set'+i).value; });
+  var v={}; CACHE.admin.settings.forEach(function(s,i){
+    if(s.Key==='ROLE_NAMES'){ v[s.Key]=ROLE_CODES.map(function(c){ var a=($('rn_'+c+'_1')||{}).value||'', b=($('rn_'+c+'_2')||{}).value||''; a=a.replace(/[;=|]/g,' ').trim(); b=b.replace(/[;=|]/g,' ').trim(); return a?c+'='+a+'|'+(b||a):''; }).filter(String).join('; '); return; }
+    v[s.Key]=$('set'+i).value; });
   call('saveSettings',v).then(function(){ $('setMsg').innerHTML=msg('Saved. Reload the app to see colour, logo and title changes everywhere.','ok'); toast('Settings saved');
+    if(v.ROLE_NAMES){ var m={}; v.ROLE_NAMES.split(';').forEach(function(p){ var i=p.indexOf('='); if(i<0) return; var n=p.slice(i+1).split('|'); m[p.slice(0,i).trim()]={one:n[0].trim(),many:(n[1]||n[0]).trim()}; }); setRoleNames(m); ME.settings.ROLE_NAMES=m; }
     ME.settings.BRAND_COLOR=v.BRAND_COLOR||ME.settings.BRAND_COLOR; if(/^#[0-9a-f]{3,6}$/i.test(v.BRAND_COLOR||'')) document.documentElement.style.setProperty('--flame',v.BRAND_COLOR);
   }).catch(function(e){ $('setMsg').innerHTML=msg(e.message||e,'err'); });
 }
@@ -1437,13 +1670,14 @@ function saveSettings(){
 /* ---------- modal + generic form ---------- */
 function modal(title,body,onSave,extra){
   CACHE.onSave=onSave; CACHE.extra=extra;
+  if(!$('modal').innerHTML) hOverlay();
   $('modal').innerHTML='<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="box"><div class="row" style="align-items:flex-start"><h3 class="grow">'+esc(title)+'</h3><button class="btn ghost sm" onclick="closeModal()">Close ✕</button></div>'+
     '<div style="margin-top:14px">'+body+'</div><div id="mMsg" style="margin-top:8px"></div><div class="acts">'+
     (extra?'<button class="btn '+(extra.danger?'danger':extra.primary?'':'ghost')+(onSave?' lft':'')+'" onclick="CACHE.extra.fn()">'+esc(extra.label)+'</button>':'')+
     (onSave?'<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" id="mSave" onclick="modalSave()">Save</button>':'')+'</div></div></div>';
   var f=$('modal').querySelector('input:not([type=checkbox]):not([type=radio]),textarea,select'); if(f&&!f.disabled) try{ f.focus(); }catch(e){}
 }
-function closeModal(){ $('modal').innerHTML=''; }
+function closeModal(fromBack){ if(!$('modal').innerHTML) return; $('modal').innerHTML=''; if(!fromBack) hOverlayClosed(); }
 function modalSave(){
   $('mSave').disabled=true; $('mSave').textContent='Saving…';
   Promise.resolve().then(CACHE.onSave).then(function(){ closeModal(); toast('Saved ✓'); if(!CACHE.noReload) go(VIEW==='admin'?'admin':VIEW); CACHE.noReload=false; })
@@ -1456,7 +1690,7 @@ function formModal(title,fields,rec,saveFn,extra,noReload){
     if(t==='select') inp='<select id="'+id+'"'+(f.dis?' disabled':'')+'>'+(f.blank||v===''?'<option value=""></option>':'')+(f.o||[]).map(function(o,j){ return '<option value="'+esc(o)+'"'+(String(o)===String(v)?' selected':'')+'>'+esc(f.labels?f.labels[j]:o)+'</option>'; }).join('')+'</select>';
     else if(t==='textarea') inp='<textarea id="'+id+'">'+esc(v)+'</textarea>';
     else if(t==='roles'){ var cur=String(v||'All').split(',').map(function(s){return s.trim();});
-      inp='<div class="chkset" id="'+id+'">'+['All'].concat(CACHE.admin?CACHE.admin.roles:[]).map(function(r){ return '<label class="opt"><input type="checkbox" value="'+r+'"'+(cur.indexOf(r)>=0?' checked':'')+'><span>'+r+'</span></label>'; }).join('')+'</div>'; }
+      inp='<div class="chkset" id="'+id+'">'+['All'].concat(CACHE.admin?CACHE.admin.roles:[]).map(function(r){ return '<label class="opt"><input type="checkbox" value="'+r+'"'+(cur.indexOf(r)>=0?' checked':'')+'><span>'+esc(r==='All'?'Everyone':roleOne(r))+'</span></label>'; }).join('')+'</div>'; }
     else inp='<input type="'+t+'" id="'+id+'" value="'+esc(v)+'">';
     var html='<div class="field"><label for="'+id+'">'+esc(f.l)+(f.req?' <span style="color:var(--flame)">*</span>':'')+'</label>'+inp+(f.help?'<div class="help">'+esc(f.help)+'</div>':'')+'</div>';
     if(f.half){ if(pend!==null){ parts.push('<div class="opt2">'+pend+html+'</div>'); pend=null; } else pend=html; }
