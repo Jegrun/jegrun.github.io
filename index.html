@@ -331,6 +331,11 @@ details.about summary:after{content:" ▾";font-weight:400;color:var(--mute)}
 details.about[open] summary{margin-bottom:6px}
 details.about div{line-height:1.55}
 .ptag.role{background:#fff1d6;color:#8a5a00}
+.rsec{font-size:18px;margin:22px 0 10px;padding-top:8px;border-top:2px solid var(--line)}
+.report .rhead h2{font-size:26px;font-weight:800;margin:2px 0}
+.rfind{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;break-inside:avoid}
+.fcard .ans{margin:8px 0}
+@media print{ .report .tablewrap{box-shadow:none} .rfind{border-color:#ccc} details.about{display:none} }
 .extag{display:inline-block;font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:#eef0f6;color:#475069;border-radius:999px;padding:1px 8px;margin-right:6px;vertical-align:1px}
 .ptag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:#e8f3f1;color:#1f6b60;margin:2px 4px 0 0;white-space:nowrap}
 .permset .opt span{line-height:1.3}
@@ -525,7 +530,7 @@ function call(action,payload){
   function done(){ busy(false); if(b) b.classList.remove('is-busy'); }
   return new Promise(function(res,rej){
     google.script.run.withSuccessHandler(function(r){ done();
-        if(r&&r.ok){ if(/^(save|update|delete|submit|reset|load|add|restore|session)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
+        if(r&&r.ok){ if(/^(save|update|delete|submit|reset|load|add|restore|session|confirm|setFinding)/.test(action)) clearMem(); res(r.data); } else rej(new Error(r?r.error:'No response')); })
       .withFailureHandler(function(e){ done(); rej(e); }).api(action,payload||{},AUTH);
   });
 }
@@ -883,20 +888,22 @@ function allTasksView(){
     var ts=r[0], owners=[]; ts.forEach(function(t){ if(t.OwnerName&&owners.indexOf(t.OwnerName)<0) owners.push(t.OwnerName); });
     owners.sort(); CACHE.allTasks=ts;
     var done=ts.filter(function(t){return t.Status==='Done';}).length, od=ts.filter(function(t){return t.Overdue;}).length;
-    var f=CACHE.atFilter||{o:'',s:''};
+    var f=CACHE.atFilter||{o:'',s:'',w:''}, wss=[]; ts.forEach(function(t){ var w=t.Workstream||'(no workstream)'; if(wss.indexOf(w)<0) wss.push(w); }); wss.sort();
     show(pageHead('All tasks','Every audit task and who owns it.','<button class="btn wa" onclick="shareTasksWA(CACHE.allTasks)">'+WA_IC+'Share on WhatsApp</button>')+
       '<div class="tiles"><div class="tile t1"><div class="l">Tasks</div><div class="v">'+ts.length+'</div><div class="d">in the audit plan</div></div>'+
       '<div class="tile t2"><div class="l">Done</div><div class="v">'+(ts.length?Math.round(done/ts.length*100):0)+'%</div><div class="d">'+done+' completed</div></div>'+
       '<div class="tile t3"><div class="l">Overdue</div><div class="v">'+od+'</div><div class="d">need attention</div></div>'+
       '<div class="tile t4"><div class="l">People</div><div class="v">'+owners.length+'</div><div class="d">with tasks</div></div></div>'+
       '<div class="tools"><select id="atF" onchange="filterTasks()"><option value="">Everyone</option>'+options(owners,f.o)+'</select>'+
-      '<select id="atS" onchange="filterTasks()"><option value="">Any status</option>'+options(ME.lists.TaskStatuses.concat(['Overdue']),f.s)+'</select><span class="muted" id="atN"></span></div><div id="atList"></div>');
+      '<select id="atS" onchange="filterTasks()"><option value="">Any status</option>'+options(ME.lists.TaskStatuses.concat(['Overdue']),f.s)+'</select>'+
+      '<select id="atW" onchange="filterTasks()"><option value="">Any workstream</option>'+options(wss,f.w)+'</select><span class="muted" id="atN"></span></div><div id="atWS"></div><div id="atList"></div>');
     filterTasks();
   });
 }
 function filterTasks(){
-  var o=$('atF').value, s=$('atS').value; CACHE.atFilter={o:o,s:s};
-  var ts=CACHE.allTasks.filter(function(t){ return (!o||t.OwnerName===o) && (!s||(s==='Overdue'?t.Overdue:t.Status===s)); });
+  var o=$('atF').value, s=$('atS').value, w=$('atW')?$('atW').value:''; CACHE.atFilter={o:o,s:s,w:w};
+  var ts=CACHE.allTasks.filter(function(t){ return (!o||t.OwnerName===o) && (!s||(s==='Overdue'?t.Overdue:t.Status===s)) && (!w||(t.Workstream||'(no workstream)')===w); });
+  if(w&&$('atWS')){ var dn=ts.filter(function(t){ return t.Status==='Done'; }).length; $('atWS').innerHTML='<div class="card" style="padding:12px 16px"><b>'+esc(w)+'</b>: '+dn+' of '+ts.length+' done<div class="pbar" style="margin:6px 0 0"><i style="width:'+pct(dn,ts.length)+'%"></i></div></div>'; } else if($('atWS')) $('atWS').innerHTML='';
   $('atN').textContent='Showing '+ts.length+' of '+CACHE.allTasks.length;
   $('atList').innerHTML=ts.length?'<div class="tasklist">'+ts.map(taskRow).join('')+'</div>':'<div class="card"><div class="empty">No tasks match.</div></div>';
 }
@@ -1161,16 +1168,24 @@ var CONTENT_FIELDS = function(){ var L=ME.lists, coord=ownSubgroupOnly(); return
   {ph:'e.g. https://youtu.be/…',k:'Link',l:'Link',t:'url',half:1,help:'Where it can be watched or read.'},
   {ph:'e.g. Views from YouTube Studio on 3 Dec 2026; guest: Pastor A.',k:'Notes',l:'Notes',t:'textarea',help:'Anything else: where the numbers came from, guests, problems. Leave a number empty if you do not know it.'}]; };
 function contentView(){
-  view([['listContent']],function(r){
-    var rows=r[0]; CACHE.content=rows;
+  view([['listContent']].concat(ME.can.confirm?[['hostedSessions']]:[]),function(r){
+    var all=r[0]; CACHE.content=all; CACHE.hosted=r[1]||[];
+    var nchk=all.filter(function(x){ return x.checkSubgroup; }).length, cf=CACHE.contF==='check'&&nchk?'check':'all';
+    var rows=all.map(function(x,i){ x._i=i; return x; }).filter(function(x){ return cf==='all'||x.checkSubgroup; });
     show(pageHead('Content',(ownSubgroupOnly()?'Content from <b>'+esc(ME.user.Subgroup||'your subgroup')+'</b>. ':'')+'One entry per piece of content. Start with the main items for each year.','<button class="btn" onclick="editRecord(\'content\')">+ Add content</button>')+
+      hostedCard()+
+      (nchk?'<div class="tabs"><button class="'+(cf==='all'?'on':'')+'" onclick="CACHE.contF=\'all\';SOFT=true;contentView();SOFT=false">All<b>'+all.length+'</b></button><button class="'+(cf==='check'?'on':'')+'" onclick="CACHE.contF=\'check\';SOFT=true;contentView();SOFT=false">Recordings to check<b>'+nchk+'</b></button></div>'+
+        (cf==='check'?'<p class="muted" style="margin-bottom:12px">Recordings added from sessions that may be under the wrong subgroup (Broadcasting, or not the hosting subgroup). Open <b>Edit</b>, choose the subgroup whose programme it was, and save.</p>':''):'')+
       rt([['Date'],['Title','ttl wrap'],['Subgroup'],['Type'],['Platform'],['Reach'],['Decisions'],['','act']],
-        [exContent()].concat(rows.map(function(x,i){ return [fmtDate(x.DatePublished),'<b>'+esc(x.Title)+'</b>'+(x.FromSession?'<div class="muted">🔗 Recording of session '+esc(x.FromSession)+'</div>':''),esc(x.Subgroup),esc(x.ContentType),platTags(x.Platform),x.Reach===''?'':num(x.Reach),esc(x.Decisions),'<button class="btn ghost sm" onclick="editRecord(\'content\','+i+')">Edit</button>']; })))+
+        (cf==='all'?[exContent()]:[]).concat(rows.map(function(x){ var i=x._i; return [fmtDate(x.DatePublished),'<b>'+esc(x.Title)+'</b>'+(x.FromSession?'<div class="muted">🔗 Recording of session '+esc(x.FromSession)+(x.Host?' · hosted by '+esc(x.Host):'')+'</div>':'')+
+          '<div style="margin-top:3px">'+confirmChip(x)+(x.checkSubgroup?' <span class="status st-td">Check subgroup</span>':'')+'</div>',esc(x.Subgroup),esc(x.ContentType),platTags(x.Platform),x.Reach===''?'':num(x.Reach),esc(x.Decisions),'<span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">'+(x.canConfirm&&!x.ConfirmedBy?'<button class="btn sm" onclick="confirmRec(\'content\',\''+esc(x.ContentID)+'\')">Confirm</button>':'')+'<button class="btn ghost sm" onclick="editRecord(\'content\','+i+')">Edit</button></span>']; })))+
       (rows.length?'':'<p class="muted" style="margin-top:8px">No content added yet. Use <b>+ Add content</b> to start.</p>'));
   });
 }
 var SESSION_FIELDS = function(){ return [
   {k:'Date',l:'Date',t:'date',req:1,half:1,help:'The day the meeting took place.'},{ph:'e.g. 19:00',k:'StartTime',l:'Start time (GMT)',half:1,help:'e.g. 19:00'},
+  {k:'HostSubgroup',l:'Hosting subgroup',t:'select',o:ME.lists.Subgroups,blank:1,help:'The subgroup whose programme it was. Main meetings rotate: choose the subgroup that led that day. Its coordinator confirms the entry.'},
+  {k:'SupportSubgroups',l:'Supporting subgroups',t:'multi',o:ME.lists.Subgroups,help:'Subgroups that helped (streaming, tech, flyer, worship). They get credit; the meeting is still counted once.'},
   {ph:'e.g. Monthly revival meeting',k:'Topic',l:'Topic',req:1,help:'The theme or title of the meeting.'},{ph:'e.g. Guest minister; host: Bro. Emmanuel',k:'Speaker',l:'Speaker / host',help:'Who ministered or led. Several names are fine.'},
   {k:'Platform',l:'Platforms',t:'multi',o:ME.lists.Platforms,help:'Tick every platform it took place on or was streamed to (e.g. Zoom and YouTube).'},
   {ph:'e.g. 120',k:'LengthMins',l:'Length (minutes)',t:'number',half:1},{ph:'e.g. 310',k:'Attendance',l:'Attendance',t:'number',half:1,help:'Most people present at the same time (Zoom report or count), all platforms together.'},
@@ -1181,7 +1196,7 @@ var SESSION_FIELDS = function(){ return [
 var EX_TAG='<span class="extag">Example only · not saved</span>';
 function exRow(cells){ var r=cells.slice(); r[1]=EX_TAG+r[1]; r.style='opacity:.62;font-style:italic'; return r; }
 function exContent(){ return exRow([fmtDate('2025-03-14'),'<b>Frank Talk: Purity in a digital age</b>','Frank Talk','Recorded video',platTags('YouTube, Facebook'),num(2400),'6','<span class="muted">—</span>']); }
-function exSession(){ return exRow(['<span style="white-space:nowrap">'+fmtDate('2025-03-08')+'</span>','<b>Monthly revival meeting</b>','Guest minister',platTags('Zoom, YouTube'),'120',num(310),'<span class="status st-ok">In Content · C0xx</span>','<span class="muted">—</span>']); }
+function exSession(){ return exRow(['<span style="white-space:nowrap">'+fmtDate('2025-03-08')+'</span>','<b>Monthly revival meeting</b><div class="muted">Hosted by Frank Talk · with Broadcasting, Media/Tech</div>','Guest minister',platTags('Zoom, YouTube'),'120',num(310),'<span class="status st-ok">In Content · C0xx</span>','<span class="muted">—</span>']); }
 function needsCheck(x){ return !!String(x.RecordingLink||'').trim()&&!x.ContentID; }
 function recCell(x){
   if(/^C\d+$/.test(x.ContentID||'')) return '<span class="status st-ok">In Content · '+esc(x.ContentID)+'</span>';
@@ -1192,24 +1207,32 @@ function recCell(x){
 function sessionsView(){
   view([['listSessions']],function(r){ CACHE.sessions=r[0]; sessionsRender(); });
 }
+function confirmChip(x){ return x.ConfirmedBy?'<span class="status st-ok" title="'+esc(x.ConfirmedAt)+'">✓ Confirmed by '+esc(x.ConfirmedBy)+'</span>':'<span class="status">Not confirmed</span>'; }
+function hostLine(x){ var sup=String(x.SupportSubgroups||'').split(',').map(function(z){ return z.trim(); }).filter(String);
+  return x.HostSubgroup||sup.length?'<div class="muted">'+(x.HostSubgroup?'Hosted by <b>'+esc(x.HostSubgroup)+'</b>':'No hosting subgroup')+(sup.length?' · with '+sup.map(esc).join(', '):'')+'</div>':'<div class="muted">No hosting subgroup yet</div>'; }
+function notConfirmed(x){ return !!x.HostSubgroup&&!x.ConfirmedBy; }
 function sessionsRender(){
-  var rows=CACHE.sessions||[], nc=rows.filter(needsCheck).length, f=CACHE.sessF==='check'&&nc?'check':'all';
-  var list=rows.map(function(x,i){ return {x:x,i:i}; }).filter(function(o){ return f==='all'||needsCheck(o.x); });
+  var rows=CACHE.sessions||[], nc=rows.filter(needsCheck).length, nu=rows.filter(notConfirmed).length;
+  var f=CACHE.sessF==='check'&&nc?'check':CACHE.sessF==='conf'&&nu?'conf':'all';
+  var list=rows.map(function(x,i){ return {x:x,i:i}; }).filter(function(o){ return f==='all'||(f==='check'?needsCheck(o.x):notConfirmed(o.x)); });
   show(pageHead('Sessions','One entry per meeting since the inauguration.','<button class="btn" onclick="editRecord(\'session\')">+ Add session</button>')+
-    (rows.length?'<div class="tabs"><button class="'+(f==='all'?'on':'')+'" onclick="CACHE.sessF=\'all\';SOFT=true;sessionsRender();SOFT=false">All<b>'+rows.length+'</b></button><button class="'+(f==='check'?'on':'')+'" onclick="CACHE.sessF=\'check\';SOFT=true;sessionsRender();SOFT=false">Needs checking<b>'+nc+'</b></button></div>'+
+    (rows.length?'<div class="tabs"><button class="'+(f==='all'?'on':'')+'" onclick="CACHE.sessF=\'all\';SOFT=true;sessionsRender();SOFT=false">All<b>'+rows.length+'</b></button><button class="'+(f==='check'?'on':'')+'" onclick="CACHE.sessF=\'check\';SOFT=true;sessionsRender();SOFT=false">Needs checking<b>'+nc+'</b></button><button class="'+(f==='conf'?'on':'')+'" onclick="CACHE.sessF=\'conf\';SOFT=true;sessionsRender();SOFT=false">Not confirmed<b>'+nu+'</b></button></div>'+
+      (f==='conf'?'<p class="muted" style="margin-bottom:12px">Each hosting subgroup’s coordinator checks their meetings (date, topic, speaker, attendance) and taps <b>Confirm</b>. Only confirmed meetings count as verified in the report.</p>':'')+
       (f==='check'?'<p class="muted" style="margin-bottom:12px">These meetings have a recording link but are not yet in Content. For each one: if the recording was posted online, tap <b>Add to Content</b>; if not, tap <b>Not published</b>.</p>':''):'')+
     (list.length||f==='all'?rt([['Date'],['Topic','ttl wrap'],['Speaker'],['Platform'],['Minutes'],['Attendance'],['Recording'],['','act']],
       (f==='all'?[exSession()]:[]).concat(list.map(function(o){ var x=o.x, i=o.i;
-        return ['<span style="white-space:nowrap">'+fmtDate(x.Date)+'</span>','<b>'+esc(x.Topic)+'</b>',esc(x.Speaker),platTags(x.Platform),esc(x.LengthMins),x.Attendance===''?'':num(x.Attendance),recCell(x),
+        return ['<span style="white-space:nowrap">'+fmtDate(x.Date)+'</span>','<b>'+esc(x.Topic)+'</b>'+hostLine(x)+(x.HostSubgroup?'<div style="margin-top:3px">'+confirmChip(x)+'</div>':''),esc(x.Speaker),platTags(x.Platform),esc(x.LengthMins),x.Attendance===''?'':num(x.Attendance),recCell(x),
           '<span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:150px">'+(needsCheck(x)?'<button class="btn sm" onclick="sessToContent('+i+')">Add to Content</button> <button class="btn ghost sm" onclick="sessNP('+i+')">Not published</button> ':'')+
-          (x.ContentID==='Not published'?'<button class="link" onclick="sessNP('+i+',true)">Undo</button> ':'')+'<button class="btn ghost sm" onclick="editRecord(\'session\','+i+')">Edit</button></span>']; })))+
+          (x.ContentID==='Not published'?'<button class="link" onclick="sessNP('+i+',true)">Undo</button> ':'')+
+          (x.canConfirm&&x.HostSubgroup&&!x.ConfirmedBy?'<button class="btn sm" onclick="confirmRec(\'session\',\''+esc(x.SessionID)+'\')">Confirm</button> ':'')+
+          '<button class="btn ghost sm" onclick="editRecord(\'session\','+i+')">Edit</button></span>']; })))+
       (rows.length?'':'<p class="muted" style="margin-top:8px">No sessions added yet. Use <b>+ Add session</b> to start.</p>')
     :'<div class="card"><div class="empty">Nothing to check. 🎉</div></div>'));
 }
 function sessToContent(i){
   var x=CACHE.sessions[i];
-  formModal('Add the recording to Content',[{k:'Subgroup',l:'Subgroup that published it',t:'select',o:ME.lists.Subgroups,help:'A content item is made from “'+x.Topic+'” ('+fmtDate(x.Date)+') with its platforms, length and link. Add replay views and decisions on it later.'}],
-    {Subgroup:ME.lists.Subgroups.indexOf('Broadcasting')>=0?'Broadcasting':''},function(v){ return call('sessionToContent',{SessionID:x.SessionID,Subgroup:v.Subgroup}).then(function(c){ CACHE.saveMsg='Added to Content as '+c; }); });
+  formModal('Add the recording to Content',[{k:'Subgroup',l:'Subgroup it belongs to',t:'select',o:ME.lists.Subgroups,help:'For a main meeting, the hosting subgroup (it was their programme); for a pure broadcast, Broadcasting. A content item is made from “'+x.Topic+'” ('+fmtDate(x.Date)+') with its platforms, length and link. Add replay views and decisions on it later.'}],
+    {Subgroup:x.HostSubgroup||(ME.lists.Subgroups.indexOf('Broadcasting')>=0?'Broadcasting':'')},function(v){ return call('sessionToContent',{SessionID:x.SessionID,Subgroup:v.Subgroup}).then(function(c){ CACHE.saveMsg='Added to Content as '+c; }); });
 }
 function sessNP(i,undo){
   var x=CACHE.sessions[i];
@@ -1220,8 +1243,126 @@ function editRecord(kind,i){
   if(isC && ownSubgroupOnly() && !rec.Subgroup) rec=Object.assign({Subgroup:ME.user.Subgroup},rec);
   formModal(i===undefined?(isC?'Add content':'Add session'):(isC?'Edit content':'Edit session'), fields, rec, function(v){
     if(isC){ if(rec.ContentID) v.ContentID=rec.ContentID; return call('saveContent',v); }
-    if(rec.SessionID) v.SessionID=rec.SessionID; return call('saveSession',v).then(function(){ if(v.alsoContent&&v.alsoContent.on) CACHE.saveMsg='Saved · recording added to Content ('+(v.alsoContent.Subgroup||'Broadcasting')+')'; });
+    if(rec.SessionID) v.SessionID=rec.SessionID; return call('saveSession',v).then(function(){ if(v.alsoContent&&v.alsoContent.on) CACHE.saveMsg='Saved · recording added to Content ('+(v.alsoContent.Subgroup||v.HostSubgroup||'Broadcasting')+')'; });
   });
+}
+
+/* ---------- v2.0: confirmation by the hosting subgroup ---------- */
+function hostedCard(){
+  if(!ME.can.confirm) return '';
+  var L=CACHE.hosted||[], todo=L.filter(function(x){ return !x.ConfirmedBy; });
+  return '<div class="card"><div class="chead"><div><h3>Meetings hosted by '+esc(ME.user.Subgroup)+'</h3><div class="sub" style="margin:0">'+(L.length?todo.length+' of '+L.length+' still to confirm. Check the date, topic, speaker and attendance; fix anything wrong, then tap Confirm.':'None recorded yet. When a meeting your subgroup led is added, it appears here for you to confirm.')+'</div></div></div>'+
+    (L.length?rt([['Date'],['Meeting','ttl wrap'],['Attendance'],['Recording'],['','act']],L.map(function(x,i){
+      return ['<span style="white-space:nowrap">'+fmtDate(x.Date)+'</span>','<b>'+esc(x.Topic)+'</b>'+(x.Speaker?'<div class="muted">'+esc(x.Speaker)+'</div>':'')+'<div style="margin-top:3px">'+confirmChip(x)+'</div>',x.Attendance===''?'':num(x.Attendance),recCell(x),
+        '<span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">'+(x.ConfirmedBy?'<button class="link" onclick="confirmRec(\'session\',\''+esc(x.SessionID)+'\',true)">Undo</button>':'<button class="btn sm" onclick="confirmRec(\'session\',\''+esc(x.SessionID)+'\')">Confirm</button>')+'<button class="btn ghost sm" onclick="editHosted('+i+')">Fix</button></span>']; })):'')+'</div>';
+}
+function editHosted(i){
+  var x=CACHE.hosted[i], fields=SESSION_FIELDS().filter(function(f){ return f.k!=='HostSubgroup'&&f.k!=='alsoContent'; });
+  formModal('Fix: '+x.Topic,fields,x,function(v){ v.SessionID=x.SessionID; return call('saveSession',v).then(function(){ CACHE.saveMsg='Saved. Tap Confirm when it is correct.'; }); });
+}
+function confirmRec(kind,id,undo){
+  call('confirmRecord',{kind:kind,id:id,undo:!!undo}).then(function(){ toast(undo?'Confirmation removed':'Confirmed ✓'); go(VIEW); }).catch(function(e){ uiAlert('Could not confirm',e.message||e); });
+}
+
+/* ---------- v2.0: findings page ---------- */
+var RATING_GUIDE='<b>High</b>: directly blocks the mission (reaching, keeping, following up or discipling young people), affects many subgroups, puts JEGRUN at risk (data, accounts, safeguarding), or must be fixed before the 90-day pilot.<br>'+
+  '<b>Medium</b>: weakens effectiveness in some areas; fix during the pilot.<br><b>Low</b>: an improvement with limited effect on the mission; fix when convenient.<br>'+
+  '<b>Evidence strength</b> is separate: <b>Strong</b> = two or more independent sources agree (answers and records); <b>Moderate</b> = one solid source, or answers across several roles and subgroups; <b>Limited</b> = few answers or one source. Ask: “If we do nothing for six months, what happens to young people reached or discipled?”';
+function canReport(){ return !!ME&&(ME.user.Role==='Admin'||ME.user.Role==='Team'||hasPerm('Report')); }
+function findingFields(){
+  return [{k:'Area',l:'Area',t:'select',o:FIND_AREAS,half:1},{k:'Workstream',l:'Workstream it informs',t:'select',o:ME.lists.Workstreams||[],blank:1,half:1},
+    {k:'Finding',l:'Finding (what is happening, and what should be happening)',t:'textarea',req:1,ph:'e.g. Follow-up after decisions is not tracked: no subgroup keeps a list of people who decided.'},
+    {k:'Evidence',l:'Evidence (sources and numbers)',t:'textarea',ph:'e.g. Q001: 7 of 9 coordinators describe no follow-up system; Content records: 23 decisions, 4 follow-ups.'},
+    {k:'Rating',l:'Rating',t:'select',o:['High','Medium','Low'],blank:1,half:1,help:'How much it matters to the mission. The guide is on Insights › Findings.'},
+    {k:'Strength',l:'Evidence strength',t:'select',o:['Strong','Moderate','Limited'],blank:1,half:1,help:'How solid the proof is (separate from the rating).'},
+    {k:'N',l:'n (responses or records it rests on)',t:'number',half:1,ph:'e.g. 9'},{k:'Deadline',l:'Deadline',t:'date',half:1},
+    {k:'Recommendation',l:'Recommendation (what, who, by when)',t:'textarea',ph:'e.g. A simple follow-up register owned by one person per subgroup, from the start of the pilot.'},
+    {k:'Owner',l:'Owner',ph:'e.g. Main coordinator'}];
+}
+function findingsView(){
+  var b=$('insBody'); b.innerHTML='<div class="loading">Loading findings…</div>';
+  call('listFindings').then(function(L){ CACHE.findings=L; findingsRender(); }).catch(function(e){ b.innerHTML=msg(e.message||e,'err'); });
+}
+function ratingChip(r){ return r?'<span class="status '+(r==='High'?'st-od':r==='Medium'?'st-td':'st-in')+'">'+esc(r)+'</span>':'<span class="status">Not rated</span>'; }
+function findingsRender(){
+  var L=CACHE.findings||[], F=CACHE.ff||{st:'',r:'',w:''}, ws=[];
+  L.forEach(function(f){ if(f.Workstream&&ws.indexOf(f.Workstream)<0) ws.push(f.Workstream); }); ws.sort();
+  var cnt=function(st){ return L.filter(function(f){ return (f.Status||'Draft')===st; }).length; };
+  var rank={High:0,Medium:1,Low:2}, rk=function(f){ return rank[f.Rating]===undefined?3:rank[f.Rating]; };
+  var list=L.filter(function(f){ return (!F.st||(f.Status||'Draft')===F.st)&&(!F.r||(f.Rating||'')===F.r)&&(!F.w||f.Workstream===F.w); })
+    .sort(function(a,b){ return (rk(a)-rk(b))||String(a.FindingID).localeCompare(String(b.FindingID)); });
+  var h='<div class="headrow" style="margin-bottom:10px"><p class="muted grow">'+L.length+' finding'+(L.length===1?'':'s')+' · '+cnt('Draft')+' draft · '+cnt('Checked')+' checked · '+cnt('Final')+' final. A finding is <b>checked</b> by someone other than the person who drafted it, then made <b>final</b>. Only checked and final findings go into the report.</p>'+
+    (canReport()?'<button class="btn" onclick="findingEdit()">+ New finding</button>':'')+'</div>'+
+    '<details class="about"><summary>ℹ️ How to rate a finding</summary><div>'+RATING_GUIDE+'</div></details>'+
+    '<div class="tools filters"><select onchange="CACHE.ff=Object.assign({},CACHE.ff||{},{st:this.value});findingsRender()" aria-label="Status"><option value="">Any status</option>'+options(['Draft','Checked','Final'],F.st)+'</select>'+
+    '<select onchange="CACHE.ff=Object.assign({},CACHE.ff||{},{r:this.value});findingsRender()" aria-label="Rating"><option value="">Any rating</option>'+options(['High','Medium','Low'],F.r)+'</select>'+
+    '<select onchange="CACHE.ff=Object.assign({},CACHE.ff||{},{w:this.value});findingsRender()" aria-label="Workstream"><option value="">Any workstream</option>'+options(ws,F.w)+'</select></div>';
+  h+=list.length?list.map(function(f){ var i=L.indexOf(f), st=f.Status||'Draft';
+    return '<div class="card fcard"><div class="row" style="gap:6px;margin-bottom:6px"><span class="idc">'+esc(f.FindingID)+'</span>'+ratingChip(f.Rating)+'<span class="status '+(st==='Final'?'st-ok':st==='Checked'?'st-in':'')+'">'+st+'</span>'+
+      (f.Strength?'<span class="tag">Evidence: '+esc(f.Strength)+'</span>':'')+(f.N!==''&&f.N!==undefined?'<span class="tag">n = '+esc(f.N)+'</span>':'')+(f.Area?'<span class="tag">'+esc(f.Area)+'</span>':'')+(f.Workstream?'<span class="tag">'+esc(f.Workstream)+'</span>':'')+'</div>'+
+      '<div style="font-weight:600;white-space:pre-wrap">'+esc(f.Finding)+'</div>'+
+      (f.Evidence?'<div class="ans"><b>Evidence</b><br>'+esc(f.Evidence)+'</div>':'<div class="msg err" style="margin-top:8px">No evidence yet, so it cannot be checked.</div>')+
+      (f.Recommendation?'<div class="ans"><b>Recommendation</b><br>'+esc(f.Recommendation)+'<small>'+(f.Owner?'Owner: '+esc(f.Owner):'')+(f.Deadline?' · by '+fmtDate(f.Deadline):'')+'</small></div>':'')+
+      '<div class="muted" style="margin-top:6px">'+(f.DraftedBy?'Drafted by '+esc(f.DraftedBy):'')+(f.CheckedBy?' · checked by '+esc(f.CheckedBy)+' ('+esc(f.CheckedAt)+')':'')+'</div>'+
+      (canReport()?'<div class="row" style="margin-top:10px;gap:6px">'+(st==='Draft'?'<button class="btn sm" onclick="findingStatus('+i+',\'Checked\')">Mark checked</button>':'')+(st==='Checked'?'<button class="btn sm" onclick="findingStatus('+i+',\'Final\')">Make final</button>':'')+
+        (st!=='Draft'?'<button class="btn ghost sm" onclick="findingStatus('+i+',\'Draft\')">Back to draft</button>':'')+'<button class="btn ghost sm" onclick="findingEdit('+i+')">Edit</button></div>':'')+'</div>'; }).join('')
+    :'<div class="card"><div class="empty">'+(L.length?'No findings match these filters.':'No findings yet. Use <b>+ Finding</b> on any result, or <b>+ New finding</b>.')+'</div></div>';
+  $('insBody').innerHTML=h;
+}
+function findingEdit(i){
+  var f=i===undefined?{Area:'Questionnaire answers'}:CACHE.findings[i];
+  formModal(i===undefined?'New finding':'Edit finding '+f.FindingID,findingFields(),f,function(v){
+    if(f.FindingID){ v.FindingID=f.FindingID; return call('saveFinding',v).then(function(){ CACHE.saveMsg=(f.Status==='Checked'||f.Status==='Final')?'Saved. It changed, so it is back to Draft and needs checking again.':'Saved'; }); }
+    return call('addFinding',v).then(function(id){ CACHE.saveMsg='Added as '+id; });
+  },null,true);
+  CACHE.afterSave=function(){ findingsView(); };
+}
+function findingStatus(i,st){
+  var f=CACHE.findings[i];
+  call('setFindingStatus',{FindingID:f.FindingID,Status:st}).then(function(){ toast(f.FindingID+' → '+st); findingsView(); }).catch(function(e){ uiAlert('Not changed',e.message||e); });
+}
+
+/* ---------- v2.0: report page ---------- */
+function reportView(){
+  var b=$('insBody'); b.innerHTML='<div class="loading">Building the report…</div>';
+  var qs=(CACHE.ins&&CACHE.ins.questionnaires)||[], q=CACHE.repQ||((qs.filter(function(x){ return x.Mode!=='Anonymous'&&x.responses; })[0]||qs[0]||{}).QID);
+  CACHE.repQ=q;
+  Promise.all([call('reportData',{drafts:!!CACHE.repDrafts}),q?call('qAnalysis',{QID:q}):Promise.resolve(null)]).then(function(r){ CACHE.rep=r[0]; CACHE.repQA=r[1]; reportRender(); })
+    .catch(function(e){ b.innerHTML=msg(e.message||e,'err'); });
+}
+function reportRender(){
+  var R=CACHE.rep, qa=CACHE.repQA, h='', set=R.settings||{};
+  var prelim=R.questionnaires.some(function(q){ return q.Open==='Y'&&q.Mode!=='Anonymous'&&(q.responses<20||(q.coverage&&q.coverage.missing&&q.coverage.missing.length)); });
+  h+='<div class="no-print tools"><select onchange="CACHE.repQ=this.value;reportView()" aria-label="Questionnaire for key points">'+R.questionnaires.map(function(q){ return '<option value="'+esc(q.QID)+'"'+(q.QID===CACHE.repQ?' selected':'')+'>Key points from: '+esc(q.Title)+'</option>'; }).join('')+'</select>'+
+    (R.full?'<label class="opt" style="margin:0"><input type="checkbox"'+(CACHE.repDrafts?' checked':'')+' onchange="CACHE.repDrafts=this.checked;reportView()"><span>Include draft findings</span></label>':'')+
+    '<button class="btn" onclick="window.print()">Print / save as PDF</button></div>';
+  h+='<div class="report"><div class="rhead"><div class="eye2">'+esc(set.ORG_NAME||'')+'</div><h2>'+esc(set.APP_TITLE||'Internal audit')+(prelim?' · Preliminary report':' · Report')+'</h2><p class="muted">Prepared '+esc(R.generated)+(R.viewer?' · read-only copy':'')+'</p>'+
+    (prelim?'<div class="banner pv">⚠️ <div><b>Preliminary.</b> Some questionnaires are still open with few answers, or with subgroups not yet heard from. Figures and findings may change.</div></div>':'')+'</div>';
+  h+='<h3 class="rsec">1. Who answered</h3>'+rt([['Questionnaire','ttl wrap'],['Responses'],['Expected'],['Share'],['No answers yet from','wrap']],R.questionnaires.map(function(q){
+    return ['<b>'+esc(q.Title)+'</b><div class="muted">'+esc(q.Mode)+(q.Open==='Y'?' · open':' · closed')+'</div>',q.responses,q.expected||'',q.expected?share(q.responses,q.expected):'',((q.coverage&&q.coverage.missing)||[]).map(esc).join(', ')||'—']; }));
+  if(qa){ var saved={role:RS.role,sub:RS.sub}; RS.role=''; RS.sub='';
+    var kp=keyPoints(qa,qa.responses); RS.role=saved.role; RS.sub=saved.sub;
+    h+='<h3 class="rsec">2. Key points: '+esc(qa.q.Title)+'</h3>'+(kp.length?'<ul class="kp">'+kp.map(function(p){ return '<li>'+p+'</li>'; }).join('')+'</ul>':'<p class="muted">Not enough answers yet.</p>'); }
+  var rank={High:0,Medium:1,Low:2}, rk=function(f){ return rank[f.Rating]===undefined?3:rank[f.Rating]; };
+  var F=R.findings.slice().sort(function(a,b){ return (rk(a)-rk(b))||String(a.FindingID).localeCompare(String(b.FindingID)); });
+  h+='<h3 class="rsec">3. Findings'+(R.full?' (checked and final'+(CACHE.repDrafts?', plus drafts':'')+')':' (final)')+'</h3>'+
+    (F.length?F.map(function(f){ return '<div class="rfind"><div class="row" style="gap:6px">'+ratingChip(f.Rating)+'<b>'+esc(f.FindingID)+'</b>'+(f.Status&&f.Status!=='Final'?'<span class="tag">'+esc(f.Status)+'</span>':'')+(f.Workstream?'<span class="tag">'+esc(f.Workstream)+'</span>':'')+(f.Strength?'<span class="tag">Evidence: '+esc(f.Strength)+'</span>':'')+(f.N!==''&&f.N!==undefined?'<span class="tag">n = '+esc(f.N)+'</span>':'')+'</div>'+
+      '<p style="font-weight:600;margin:6px 0;white-space:pre-wrap">'+esc(f.Finding)+'</p>'+(f.Evidence?'<p class="muted" style="white-space:pre-wrap"><b>Evidence:</b> '+esc(f.Evidence)+'</p>':'')+
+      (f.Recommendation?'<p style="white-space:pre-wrap"><b>Recommendation:</b> '+esc(f.Recommendation)+(f.Owner?' <i>(Owner: '+esc(f.Owner)+(f.Deadline?', by '+fmtDate(f.Deadline):'')+')</i>':'')+'</p>':'')+'</div>'; }).join('')
+      :'<p class="muted">No '+(R.full?'checked or final':'final')+' findings yet.</p>');
+  var IK=['Reached','Engaged (2+ times)','Decisions','FollowedUp','Discipled','Testimonies'];
+  var imp=R.impact.filter(function(x){ return IK.some(function(k){ return x[k]!==''&&x[k]!==undefined; }); });
+  h+='<h3 class="rsec">4. Impact</h3>'+(imp.length?rt([['Activity','ttl wrap'],['Reached'],['Engaged 2+'],['Decisions'],['Followed up'],['Discipled'],['Testimonies'],['Source','wrap']],imp.map(function(x){
+      return ['<b>'+esc(x.Activity)+'</b>'].concat(IK.map(function(k){ return x[k]===''||x[k]===undefined?'':num(x[k]); })).concat([esc(x.Source)]); }))+'<p class="muted">Reach counts contacts across platforms (one person on two platforms counts twice). The Source column says whether a figure is a record or an estimate.</p>'
+    :'<p class="muted">The Impact tab has no figures yet.</p>');
+  var c=R.content, ss=R.sessions;
+  h+='<h3 class="rsec">5. Content and meetings</h3><p>'+num(c.totals.items)+' content items · '+num(c.totals.reach)+' total reach · '+num(c.totals.decisions)+' decisions · '+num(c.totals.followups)+' follow-ups · '+num(c.totals.disciples)+' disciples · '+num(ss.total)+' meetings logged ('+num(ss.confirmed||0)+' confirmed by the hosting subgroup).</p>'+
+    (c.byYear.length?rt([['Year','ttl'],['Items'],['Reach'],['Decisions'],['Follow-ups']],c.byYear.map(function(g){ return ['<b>'+esc(g.key)+'</b>',g.items,num(g.reach),g.decisions,g.followups]; })):'')+
+    (ss.bySubgroup&&ss.bySubgroup.length?'<p style="margin-top:10px"><b>Meetings by subgroup</b></p>'+rt([['Subgroup','ttl'],['Hosted'],['Supported'],['Confirmed']],ss.bySubgroup.map(function(g){ return ['<b>'+esc(g.key)+'</b>',g.hosted,g.supported,g.confirmed]; })):'');
+  var W=(R.tasks&&R.tasks.byWorkstream)||[];
+  if(W.length) h+='<h3 class="rsec">6. Progress by workstream</h3>'+rt([['Workstream','ttl'],['Tasks'],['Done'],['Overdue']],W.map(function(g){ return ['<b>'+esc(g.key)+'</b>',g.total,g.done+' ('+pct(g.done,g.total)+'%)',g.overdue]; }));
+  h+='</div>';
+  $('insBody').innerHTML=h;
 }
 
 /* ---------- insights ---------- */
@@ -1229,12 +1370,14 @@ function insightsView(){
   view([['insights']],function(r){
     var d=r[0]; CACHE.ins=d; CACHE.insTab=CACHE.insTab||'Overview';
     show(pageHead('Insights','Live figures from the questionnaires, content, sessions and tasks.','<span class="muted">Updated '+esc(d.generated)+'</span><button class="btn ghost sm no-print" onclick="window.print()">Print / PDF</button>')+
-      '<div class="tabs no-print" id="insTabs">'+['Overview','Questionnaires','Content'].concat(isViewer()?[]:['Tasks']).map(function(s){return '<button class="'+(s===CACHE.insTab?'on':'')+'" onclick="insTab(this,\''+s+'\')">'+s+'</button>';}).join('')+'</div><div id="insBody"></div>');
+      '<div class="tabs no-print" id="insTabs">'+['Overview','Questionnaires','Content'].concat(isViewer()?[]:['Tasks','Findings']).concat(['Report']).map(function(s){return '<button class="'+(s===CACHE.insTab?'on':'')+'" onclick="insTab(this,\''+s+'\')">'+s+'</button>';}).join('')+'</div><div id="insBody"></div>');
     insTab(Array.prototype.filter.call(document.querySelectorAll('#insTabs button'),function(b){return b.className==='on';})[0],CACHE.insTab);
   });
 }
 function insTab(btn,s){
   Array.prototype.forEach.call(btn.parentNode.children,function(b){b.className='';}); btn.className='on'; CACHE.insTab=s;
+  if(s==='Findings') return findingsView();
+  if(s==='Report') return reportView();
   var d=CACHE.ins, t=d.tasks, c=d.content, h='';
   if(s==='Overview'){
     var done=t.byStatus['Done']||0;
@@ -1247,15 +1390,19 @@ function insTab(btn,s){
       '<div class="tile t1"><div class="l">Disciples</div><div class="v">'+num(c.totals.disciples)+'</div><div class="d">from content</div></div>'+
       '<div class="tile t4"><div class="l">Engagements</div><div class="v">'+num(c.totals.engagements)+'</div><div class="d">likes, comments, shares</div></div></div>'+
       '<div class="card"><h3>Questionnaire responses</h3><div class="sub">Responses compared with the people who can answer</div>'+(d.questionnaires.map(function(q,i){ var col=PALETTE[i%PALETTE.length];
-        return '<div class="minibar"><span>'+esc(q.Title)+(q.Open==='Y'?'':' <span class="tag">closed</span>')+'</span><div class="b"><i style="width:'+(q.audience?Math.min(100,q.responses/q.audience*100):0)+'%;background:linear-gradient(90deg,'+col+','+col+'aa)"></i></div><span class="n">'+q.responses+'/'+q.audience+'</span></div>'; }).join('')||'<p class="empty">None yet.</p>')+'</div>'+
+        return '<div class="minibar"><span>'+esc(q.Title)+(q.Open==='Y'?'':' <span class="tag">closed</span>')+'</span><div class="b"><i style="width:'+(q.audience?Math.min(100,q.responses/q.audience*100):0)+'%;background:linear-gradient(90deg,'+col+','+col+'aa)"></i></div><span class="n">'+q.responses+' of '+q.audience+'</span></div>'+(q.coverage&&q.coverage.missing&&q.coverage.missing.length&&q.Open==='Y'?'<div class="muted" style="margin:-4px 0 10px">No answers yet from: '+q.coverage.missing.map(esc).join(', ')+'</div>':''); }).join('')||'<p class="empty">None yet.</p>')+
+      '<p class="muted" style="margin-top:6px">Expected = leaders in each subgroup (Lists › SubgroupSize) plus main coordinators and audit team for open-link questionnaires; otherwise the people with accounts who can answer.</p></div>'+
       '<div class="dgrid even"><div class="card"><h3>Content by year</h3><div class="sub">Items logged per year</div>'+bars(c.byYear,'items')+'</div>'+
-      '<div class="card"><h3>Sessions by year</h3><div class="sub">Meetings logged per year</div>'+bars(d.sessions.byYear,'sessions')+'</div></div>';
+      '<div class="card"><h3>Sessions by year</h3><div class="sub">Meetings logged per year</div>'+bars(d.sessions.byYear,'sessions')+'</div></div>'+
+      (d.sessions.bySubgroup&&d.sessions.bySubgroup.length?'<div class="card"><h3>Meetings by subgroup</h3><div class="sub">Hosted (and supported) by each subgroup · '+num(d.sessions.confirmed||0)+' of '+num(d.sessions.total)+' meetings confirmed</div>'+
+        bars(d.sessions.bySubgroup,'hosted','key',function(r){ return r.hosted+(r.supported?' · +'+r.supported:''); })+'</div>':'');
   }
   if(s==='Questionnaires'){
     h='<p class="muted" style="margin-bottom:12px">Open a questionnaire to see its answers the way Google Forms shows them: Summary, Question by question, each Individual response, and who has not answered yet. Filter by role and subgroup.</p><div class="qgrid">'+
       d.questionnaires.map(function(q){ var p=q.audience?Math.min(100,Math.round(q.responses/q.audience*100)):0;
         return '<div class="qc"><div class="row" style="justify-content:space-between"><span class="ktag'+(q.Mode==='Anonymous'?' anon':'')+'">'+esc(q.Mode)+'</span><span class="status '+(q.Open==='Y'?'st-ok':'')+'">'+(q.Open==='Y'?'● Open':'Closed')+'</span></div>'+
-          '<div class="qt">'+esc(q.Title)+'</div><div class="pbar" style="margin:2px 0"><i style="width:'+p+'%"></i></div><div class="muted"><b>'+q.responses+'</b> response'+(q.responses===1?'':'s')+' · '+q.audience+' expected · '+q.pending.length+' not answered</div>'+
+          '<div class="qt">'+esc(q.Title)+'</div><div class="pbar" style="margin:2px 0"><i style="width:'+p+'%"></i></div><div class="muted"><b>'+q.responses+'</b> response'+(q.responses===1?'':'s')+' of about '+q.audience+' expected'+(q.coverage&&q.coverage.basis==='sizes'?'':' · '+q.pending.length+' not answered')+'</div>'+
+          (q.coverage&&q.coverage.missing&&q.coverage.missing.length?'<div class="muted">⚠️ None yet from: '+q.coverage.missing.map(esc).join(', ')+'</div>':'')+
           '<div class="foot"><button class="btn ghost sm" onclick="openResults(\''+q.QID+'\',\'pending\')">Not answered</button><button class="btn sm" onclick="openResults(\''+q.QID+'\')">Open results →</button></div></div>'; }).join('')+'</div>';
   }
   if(s==='Content'){
@@ -1267,6 +1414,7 @@ function insTab(btn,s){
   if(s==='Tasks'){
     h='<div class="dgrid"><div class="card"><h3>Progress by person</h3><div class="sub">Tasks done out of tasks owned</div>'+bars(t.byOwner.map(function(o){ return {key:o.key,pct:o.total?o.done/o.total*100:0,done:o.done,total:o.total}; }),'pct','key',function(r){return r.done+'/'+r.total;})+'</div>'+
       '<div class="card"><h3>By status</h3><div class="sub">All tasks</div>'+bars(Object.keys(t.byStatus).map(function(k){return {key:k,count:t.byStatus[k]};}),'count')+'</div></div>'+
+      (t.byWorkstream&&t.byWorkstream.length?'<div class="card"><h3>Progress by workstream</h3><div class="sub">Tasks done out of tasks in each part of the seven-point plan</div>'+bars(t.byWorkstream.map(function(o){ return {key:o.key,pct:o.total?o.done/o.total*100:0,done:o.done,total:o.total}; }),'pct','key',function(r){return r.done+'/'+r.total;})+'</div>':'')+
       '<div class="sec">Overdue</div>'+(t.overdue.length?'<div class="tasklist">'+t.overdue.map(taskRow).join('')+'</div>':'<div class="card"><div class="empty">Nothing overdue. 🎉</div></div>');
   }
   $('insBody').innerHTML=h;
@@ -1302,10 +1450,19 @@ function rsFiltered(d){
     return true; });
 }
 /* Expected vs answered. Open link: against subgroup sizes (Lists > SubgroupSize). Signed-in: against People. */
+/* v2.0: shares as counts when there are few answers, and a Preliminary warning */
+function share(c,n){ return n<20?c+' of '+n:pct(c,n)+'%'; }
+function prelimBox(cov,n){
+  if(!cov) return ''; var miss=cov.missing||[];
+  if(n>=20&&!miss.length) return '';
+  return '<div class="banner pv">⚠️ <div><b>Preliminary.</b> Based on '+n+' response'+(n===1?'':'s')+(cov.expected?' of about '+cov.expected+' expected':'')+'.'+
+    (n<20?' With fewer than 20 answers, results are shown as counts, not percentages.':'')+
+    (miss.length?' <b>No answers yet from:</b> '+miss.map(esc).join(', ')+'.':'')+'</div></div>';
+}
 function rsProgress(d,rows){
   var sizes=d.sizes||{};
   if(d.openLink && Object.keys(sizes).length){
-    var keys=RS.sub?[RS.sub]:Object.keys(sizes), exp=keys.reduce(function(n,k){ return n+(sizes[k]||0); },0), seen={};
+    var keys=RS.sub?[RS.sub]:Object.keys(sizes), exp=keys.reduce(function(n,k){ return n+(sizes[k]||0); },0)+(!RS.sub&&!RS.role&&d.coverage?d.coverage.extra||0:0), seen={};
     rows.forEach(function(r){ seen[(r.name||r.id).toLowerCase()]=1; });
     var done=Object.keys(seen).length; return {exp:exp, done:done, pend:Math.max(0,exp-done), bySize:true};
   }
@@ -1418,7 +1575,7 @@ function qCard(x,i,rows,full){
 /* key points and per-day */
 function keyPoints(d,rows){
   var pts=[], PG=rsProgress(d,rows), exp=rsPeople(d);
-  if(PG.exp) pts.push('📬 <b>'+PG.done+' of '+PG.exp+'</b> '+(PG.bySize?'leaders (by subgroup size)':'people expected')+' have answered ('+pct(PG.done,PG.exp)+'%).');
+  if(PG.exp) pts.push('📬 <b>'+PG.done+' of '+PG.exp+'</b> '+'people expected'+' have answered ('+share(PG.done,PG.exp)+').');
   var dups=rows.filter(function(r){ return r.dup; }).length; if(dups) pts.push('⚠️ <b>'+dups+'</b> responses share a name with another response. Check them in Individual.');
   var by={};
   if(PG.bySize){ var sc=subCounts(d,rows); Object.keys(d.sizes).forEach(function(k){ by[k]={n:d.sizes[k],d:Math.min(sc[k]||0,d.sizes[k])}; }); }
@@ -1427,9 +1584,9 @@ function keyPoints(d,rows){
   if(low) pts.push('⏳ Lowest response: <b>'+esc(low)+'</b> ('+by[low].d+' of '+by[low].n+').');
   d.questions.forEach(function(x){ var o=qStats(x,rows); if(o.answered<2) return;
     if((x.Type==='choice'||x.Type==='dropdown')&&o.counts.length){ var t=o.counts.slice().sort(function(a,b){ return b.count-a.count; })[0];
-      pts.push('🔹 “'+esc(short(x.Question))+'” Most said <b>'+esc(t.key)+'</b> ('+pct(t.count,o.answered)+'%).'); }
+      pts.push('🔹 “'+esc(short(x.Question))+'” Most said <b>'+esc(t.key)+'</b> ('+share(t.count,o.answered)+').'); }
     if(x.Type==='checkboxes'&&o.counts.length&&!/subgroup/i.test(x.Question)){ var t2=o.counts.slice().sort(function(a,b){ return b.count-a.count; })[0];
-      pts.push('🔹 “'+esc(short(x.Question))+'” Top answer <b>'+esc(t2.key)+'</b> ('+pct(t2.count,o.answered)+'% of '+o.answered+').'); }
+      pts.push('🔹 “'+esc(short(x.Question))+'” Top answer <b>'+esc(t2.key)+'</b> ('+(o.answered<20?t2.count+' of '+o.answered:pct(t2.count,o.answered)+'% of '+o.answered)+').'); }
     if(x.Type==='grid'){ var rs=o.rowsG.filter(function(r){ return o.avg[r]!==null; }).sort(function(a,b){ return o.avg[a]-o.avg[b]; });
       if(rs.length>1) pts.push('⚠️ Weakest rated: <b>'+esc(rs[0])+'</b> (average '+o.avg[rs[0]]+' of '+o.cols.length+'). Strongest: <b>'+esc(rs[rs.length-1])+'</b> ('+o.avg[rs[rs.length-1]]+').'); }
   });
@@ -1455,10 +1612,11 @@ function resultsRender(){
   var tabs=[['summary','Summary'],['question','Question'],['individual','Individual'],['pending','<span class="tl">Not answered</span><span class="ts">Pending</span>'+(pend?' ('+pend+')':'')]];
   var h='<button class="btn ghost sm no-print" onclick="CACHE.insTab=\'Questionnaires\';go(\'insights\')" style="margin-bottom:14px">← All questionnaires</button>'+
     '<div class="headrow"><div class="pagehead"><div class="eye2">Results · '+esc(d.q.QID)+' · '+esc(d.q.Mode)+' · '+(d.q.Open==='Y'?'Open':'Closed')+'</div><h2>'+esc(d.q.Title)+'</h2>'+
-    '<p><b>'+rows.length+'</b> response'+(rows.length===1?'':'s')+(RS.role||RS.sub?' match the filters (of '+d.responses.length+')':'')+(exp.length?' · '+doneN+' of '+exp.length+(PG.bySize?' leaders (subgroup sizes)':' expected')+' have answered':'')+' · updated '+esc(d.generated)+'</p></div>'+
+    '<p><b>'+rows.length+'</b> response'+(rows.length===1?'':'s')+(RS.role||RS.sub?' match the filters (of '+d.responses.length+')':'')+(exp.length?' · '+doneN+' of '+exp.length+(PG.bySize?' expected (subgroup sizes + main coordinators and audit team)':' expected')+' have answered':'')+' · updated '+esc(d.generated)+'</p></div>'+
     '<div class="row no-print">'+(d.canDelete?'<button class="btn ghost sm" onclick="deletedList()">Deleted</button>':'')+(d.canEdit?'<button class="btn ghost sm" onclick="exportQ()">Export to Sheet</button>':'')+(d.canEdit&&impactSource(d)?'<button class="btn ghost sm" onclick="impactFrom()">Add figures to Impact</button>':'')+
     '<button class="btn ghost sm" onclick="window.print()">Print / PDF</button></div></div>'+
-    (exp.length?'<div class="pbar" title="'+pct(doneN,exp.length)+'% answered"><i style="width:'+pct(doneN,exp.length)+'%"></i></div>':'')+
+    (exp.length?'<div class="pbar" title="'+pct(doneN,exp.length)+'% answered"><i style="width:'+Math.min(100,pct(doneN,exp.length))+'%"></i></div>':'')+
+    (!RS.role&&!RS.sub?prelimBox(d.coverage,d.responses.length):'')+
     '<div class="tabs no-print">'+tabs.map(function(t){ return '<button class="'+(RS.tab===t[0]?'on':'')+'" onclick="rsSet(\'tab\',\''+t[0]+'\')">'+t[1]+'</button>'; }).join('')+'</div>'+
     '<div class="tools filters no-print">'+(anon?'<span class="muted">Anonymous: role and subgroup are not recorded, so there are no filters.</span>':
       '<select onchange="rsSet(\'role\',this.value)" aria-label="Filter by role"><option value="">All roles</option>'+roles.map(function(r){ return '<option value="'+esc(r)+'"'+(RS.role===r?' selected':'')+'>'+esc(ROLE_PL[r]||r)+'</option>'; }).join('')+'</select>'+
@@ -1587,9 +1745,7 @@ function exportQ(){
 }
 var FIND_AREAS=['Questionnaire answers','Engagement','Content','Platforms and data','Follow-up and discipleship','Structure and roles','Other'];
 function findingModal(rec){
-  formModal('Add to Findings',[{k:'Area',l:'Area',t:'select',o:FIND_AREAS,half:1},{k:'Rating',l:'Rating',t:'select',o:['High','Medium','Low'],blank:1,half:1},
-    {k:'Finding',l:'Finding (what the answers show)',t:'textarea',req:1},{k:'Evidence',l:'Evidence',t:'textarea'},{k:'Recommendation',l:'Recommendation',t:'textarea'},
-    {k:'Owner',l:'Owner',half:1},{k:'Deadline',l:'Deadline',t:'date',half:1}],rec,function(v){ return call('addFinding',v).then(function(id){ setTimeout(function(){ toast('Added to Findings as '+id); },50); }); },null,true);
+  formModal('Add to Findings',findingFields(),rec,function(v){ return call('addFinding',v).then(function(id){ setTimeout(function(){ toast('Added to Findings as '+id); },50); }); },null,true);
 }
 function filtText(){ return [RS.role?ROLE_PL[RS.role]||RS.role:'',RS.sub].filter(String).join(', '); }
 function findingFrom(i){
@@ -1598,11 +1754,11 @@ function findingFrom(i){
   else if(o.grid) ev=o.rowsG.map(function(r){ return r+' average '+(o.avg[r]===null?'n/a':o.avg[r])+' of '+o.cols.length; }).join(', ');
   else if(o.num) ev='total '+o.num.sum+', average '+o.num.avg;
   else ev=o.answered+' written answers'+(RS.find?', '+o.vals.filter(function(v){ return String(v.v).toLowerCase().indexOf(RS.find)>=0; }).length+' mention “'+RS.find+'”':'');
-  findingModal({Area:'Questionnaire answers',Finding:'',Evidence:d.q.QID+' “'+x.Question+'”: '+ev+' (n='+o.answered+(filtText()?'; '+filtText():'')+')'});
+  findingModal({Area:'Questionnaire answers',Finding:'',Evidence:d.q.QID+' “'+x.Question+'”: '+ev+' (n='+o.answered+(filtText()?'; '+filtText():'')+')',N:o.answered,Strength:o.answered<5?'Limited':''});
 }
 function findingFromPoints(){
   var tmp=document.createElement('div'); tmp.innerHTML=(CACHE.kp||[]).join('\n');
-  findingModal({Area:'Questionnaire answers',Finding:'',Evidence:CACHE.qa.q.QID+' key points'+(filtText()?' ('+filtText()+')':'')+':\n'+tmp.textContent});
+  findingModal({Area:'Questionnaire answers',Finding:'',N:rsFiltered(CACHE.qa).length,Evidence:CACHE.qa.q.QID+' key points'+(filtText()?' ('+filtText()+')':'')+':\n'+tmp.textContent});
 }
 function impactSource(d){
   var nums=d.questions.filter(function(x){ return x.Type==='number'; }); if(!nums.length) return null;
@@ -1819,7 +1975,7 @@ function modal(title,body,onSave,extra){
 function closeModal(fromBack){ if(!$('modal').innerHTML) return; $('modal').innerHTML=''; if(!fromBack) hOverlayClosed(); }
 function modalSave(){
   $('mSave').disabled=true; $('mSave').textContent='Saving…';
-  Promise.resolve().then(CACHE.onSave).then(function(){ closeModal(); toast(CACHE.saveMsg||'Saved ✓'); CACHE.saveMsg=''; if(!CACHE.noReload) go(VIEW==='admin'?'admin':VIEW); CACHE.noReload=false; })
+  Promise.resolve().then(CACHE.onSave).then(function(){ closeModal(); toast(CACHE.saveMsg||'Saved ✓'); CACHE.saveMsg=''; if(CACHE.afterSave){ var fn=CACHE.afterSave; CACHE.afterSave=null; CACHE.noReload=false; fn(); return; } if(!CACHE.noReload) go(VIEW==='admin'?'admin':VIEW); CACHE.noReload=false; })
     .catch(function(e){ $('mSave').disabled=false; $('mSave').textContent='Save'; $('mMsg').innerHTML=msg(e.message||e,'err'); });
 }
 function formModal(title,fields,rec,saveFn,extra,noReload){
@@ -1833,7 +1989,7 @@ function formModal(title,fields,rec,saveFn,extra,noReload){
     else if(t==='publish'){
       if(/^C\d+$/.test(rec.ContentID||'')) inp='<div class="banner good" style="margin:0">🔗 <div>The recording is in Content as <b>'+esc(rec.ContentID)+'</b>. Replay views and decisions are added there.</div></div>';
       else inp='<label class="opt"><input type="checkbox" id="'+id+'" onchange="$(\''+id+'s\').style.display=this.checked?\'\':\'none\'"><span>This recording was <b>published</b> (posted online). <b>Also add it to Content.</b></span></label>'+
-        '<div id="'+id+'s" style="display:none;margin-top:6px"><label for="'+id+'g" style="font-size:12.5px;font-weight:600;color:var(--ink2)">Subgroup that published it</label><select id="'+id+'g">'+options(ME.lists.Subgroups,ME.lists.Subgroups.indexOf('Broadcasting')>=0?'Broadcasting':'')+'</select>'+
+        '<div id="'+id+'s" style="display:none;margin-top:6px"><label for="'+id+'g" style="font-size:12.5px;font-weight:600;color:var(--ink2)">Subgroup that published it</label><select id="'+id+'g"><option value="">Same as the hosting subgroup (recommended)</option>'+options(ME.lists.Subgroups,'')+'</select>'+
         '<div class="help">A content item is made with the topic, date, platforms, length and link. Live attendance stays on the session; replay views go on the content item.</div></div>';
     }
     else if(t==='multi'){ var cm=String(v||'').split(',').map(function(x){ return x.trim(); }).filter(String), allo=(f.o||[]).slice(); cm.forEach(function(x){ if(allo.indexOf(x)<0) allo.push(x); });
